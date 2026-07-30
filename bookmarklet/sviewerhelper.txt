@@ -1,0 +1,1 @@
+javascript:(function(){var t=document.getElementById('ansTabBox'),i=document.getElementById('ansTabBox_inner');if(t){t.style.maxHeight='55vh';t.style.overflowY='auto';if(i)i.style.height='auto';document.querySelectorAll('.tabBodyInner').forEach(e=>{e.style.height='auto';e.style.touchAction='auto'});}})();
