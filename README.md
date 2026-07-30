@@ -1,1 +1,1 @@
-# fks-study-helper
+# helper-tool
