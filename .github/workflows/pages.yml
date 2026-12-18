@@ -25,6 +25,9 @@ jobs:
           node-version: 22
       - run: node --test tests/test.mjs
       - run: node scripts/build.mjs _site
+      - run: npm install --global --no-fund --no-audit dirlens@1.2.24
+      - name: README の自動更新が動くか確かめる
+        run: node scripts/update-readme.mjs
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -43,3 +46,25 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # main に入ったら、README の表とファイルの構成を tools.json と dirlens から作り直して、変わっていればコミットする
+  readme:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm install --global --no-fund --no-audit dirlens@1.2.24
+      - run: node scripts/update-readme.mjs
+      - name: Commit README
+        run: |
+          if git diff --quiet -- README.md; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "README を自動で更新"
+          git push

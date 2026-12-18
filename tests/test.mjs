@@ -1,4 +1,4 @@
-// node --test tests/ で動く。ビルドした _site/ のコードが、Googleフォームの形のデータに正しく答えを入れるかを確かめる。
+// ビルドしたコードが、架空のGoogleフォームに正しく答えを入れるかを確かめる（node --test tests/test.mjs）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

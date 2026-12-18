@@ -6,11 +6,13 @@
 
 ## 入っているもの
 
+<!-- tools:start（tools.json から自動で作ります。手で書き直さないでください） -->
 | ツール | 種類 | 内容 |
 | --- | --- | --- |
-| [マークシート読み取り](marksheet-reader/) | ページ＋ショートカット＋ブックマークレット | マークシートの写真から答えを読み取り、Googleフォームに入れる |
-| [ロイロノート ヘルパー](bookmarklet/loilonotehelper.txt) | ブックマークレット | キャンバスの移動ボタンとカード選択の番号ボタンを出す |
-| [Sビューア ヘルパー](bookmarklet/sviewerhelper.txt) | ブックマークレット | 解答タブの中をスクロールできるようにする |
+| [マークシート読み取り](marksheet-reader/) | ページ＋ショートカット＋ブックマークレット | 鉛筆で塗ったマークシート（情報Ⅰ・国語）の写真から答えを読み取り、ショートカットかブックマークレットでGoogleフォームに入れます。写真は端末の中だけで処理し、フォームは自動で送信しません。 |
+| [ロイロノート ヘルパー](bookmarklet/loilonotehelper.txt) | ブックマークレット | ロイロノートのキャンバスに上下左右の移動ボタンと、カードを選ぶ番号ボタンを出します。Vimiumなどキーボードで操作したいときに使えます。もう一度押すと消えます。 |
+| [Sビューア ヘルパー](bookmarklet/sviewerhelper.txt) | ブックマークレット | 解答タブ（ansTabBox）の高さを画面の半分までにして、中をスクロールできるようにします。もう一度押すと、見張りを止めます。 |
+<!-- tools:end -->
 
 ## マークシート読み取りについて
 
@@ -24,18 +26,30 @@
 
 ## ファイルの構成
 
+<!-- tree:start（dirlens で自動で作ります。手で書き直さないでください） -->
+```text
+helper-tool/
+├── bookmarklet/             ブックマークレット（javascript: で始まる1行）
+│   ├── loilonotehelper.txt  ロイロノート ヘルパー
+│   └── sviewerhelper.txt    Sビューア ヘルパー
+├── marksheet-reader/        マークシート読み取り
+│   ├── bookmarklet.src.js   ブックマークレットの外側
+│   ├── fill_core.js         フォームに答えを入れる共通部分
+│   ├── omr.js               読み取りの本体
+│   ├── page.html            読み取りページのひな形
+│   └── shortcut.src.js      ショートカット用コードの外側
+├── scripts/
+│   ├── build.mjs            サイトを _site/ に作る
+│   └── update-readme.mjs    README.md の「入っているもの」と「ファイルの構成」を作り直す
+├── tests/
+│   └── test.mjs             ビルドしたコードが、架空のGoogleフォームに正しく答えを入れるかを確かめる（node --test tests/test.mjs）
+├── LICENSE                  Apache License 2.0
+├── NOTICE                   著作権の表示
+├── package.json             npm run build / npm test
+├── README.md                この説明
+└── tools.json               一覧ページに出すツール（名前・説明・元ファイル）
 ```
-tools.json                    一覧ページに出すツールの一覧（名前・説明・元ファイル）
-bookmarklet/*.txt             ブックマークレット（javascript: で始まる1行）
-marksheet-reader/
-  page.html                   読み取りページのひな形
-  omr.js                      読み取りの本体
-  fill_core.js                フォームに答えを入れる共通部分
-  bookmarklet.src.js          ブックマークレットの外側
-  shortcut.src.js             ショートカット用コードの外側
-scripts/build.mjs             _site/ にサイトを作る
-tests/test.mjs                ビルドしたコードの確認
-```
+<!-- tree:end -->
 
 ページに埋め込むコードとコピー用のファイルは、`scripts/build.mjs` がどちらも同じ元ファイルから作ります。ビルドしたものはリポジトリに入れず、`main` に push すると GitHub Actions がビルドとテストをして Pages に出します。
 
@@ -43,8 +57,9 @@ tests/test.mjs                ビルドしたコードの確認
 
 1. ブックマークレットなら `bookmarklet/名前.txt` に `javascript:` で始まるコードを置きます。
 2. `tools.json` の `tools` に、`id`・`kind`（`bookmarklet`）・`name`・`description`・`source` を足します。
-3. `node scripts/build.mjs` で `_site/` を作り、`_site/index.html` をブラウザで開いて確かめます。
-4. `node --test tests/test.mjs` でテストします。
+3. README の表とファイルの構成は、`main` に入ると GitHub Actions が tools.json と dirlens から自動で書き直します（手元では `node scripts/update-readme.mjs`）。
+4. `node scripts/build.mjs` で `_site/` を作り、`_site/index.html` をブラウザで開いて確かめます。
+5. `node --test tests/test.mjs` でテストします。
 
 ## Pages の設定（最初に1回）
 
