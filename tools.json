@@ -1,0 +1,28 @@
+{
+  "title": "helper-tool",
+  "lead": "勉強のときに使う小さなツールとブックマークレットを集めています。コピーボタンを押すと、そのまま使えるコードがコピーされます。",
+  "tools": [
+    {
+      "id": "marksheet-reader",
+      "kind": "page",
+      "name": "マークシート読み取り",
+      "description": "鉛筆で塗ったマークシート（情報Ⅰ・国語）の写真から答えを読み取り、ショートカットかブックマークレットでGoogleフォームに入れます。写真は端末の中だけで処理し、フォームは自動で送信しません。",
+      "page": "marksheet-reader/",
+      "shortcut": "https://www.icloud.com/shortcuts/cc785870ce7d42c88cca3574994af4fc"
+    },
+    {
+      "id": "loilonotehelper",
+      "kind": "bookmarklet",
+      "name": "ロイロノート ヘルパー",
+      "description": "ロイロノートのキャンバスに上下左右の移動ボタンと、カードを選ぶ番号ボタンを出します。Vimiumなどキーボードで操作したいときに使えます。もう一度押すと消えます。",
+      "source": "bookmarklet/loilonotehelper.txt"
+    },
+    {
+      "id": "sviewerhelper",
+      "kind": "bookmarklet",
+      "name": "Sビューア ヘルパー",
+      "description": "解答タブ（ansTabBox）の高さを画面の半分までにして、中をスクロールできるようにします。もう一度押すと、見張りを止めます。",
+      "source": "bookmarklet/sviewerhelper.txt"
+    }
+  ]
+}
