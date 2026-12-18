@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マークシート読み取り</title>
+<meta name="description" content="鉛筆で塗ったマークシートの写真から答えを読み取り、確認・修正してから、Googleフォームに入れるための結果をコピーするツールです。写真は端末の中だけで処理します。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#eeeae4);--mute:light-dark(#5d5853,#a59f97);--panel:light-dark(#fff,#211e1b);--line:light-dark(#d3cec7,#38332e);--acc:#c8371e;--ok:light-dark(#1f7a4d,#5cc28c);--warn:light-dark(#b15c00,#f0a24a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Schibsted Grotesk","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.1;margin:8px 0 6px;font-weight:700}
+h2{font-size:20px;margin:0 0 12px;display:flex;gap:10px;align-items:baseline}
+h2 b{color:var(--acc);font-size:15px}
+p{margin:0 0 10px}
+.lead{color:var(--mute);max-width:62ch}
+section{margin-top:26px}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h3{margin:0 0 8px;font-size:17px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn{display:inline-flex;align-items:center}
+canvas{display:block;width:100%;height:auto;margin-top:10px;border-radius:6px;background:var(--bg);touch-action:manipulation}
+.status{font-size:14px;color:var(--mute);margin-top:8px;min-height:1.6em}
+.status.bad{color:var(--acc)}
+.probs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.prob h3{display:flex;justify-content:space-between;align-items:baseline}
+.prob h3 small{font-weight:400;color:var(--mute);font-size:13px}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}
+.cell{min-height:52px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.cell span{font-size:12px;color:var(--mute)}
+.cell strong{font-size:20px}
+.cell.empty strong{color:var(--mute)}
+.cell.flag{border:2px solid var(--warn);background:light-dark(#fff4e5,#2e2214)}
+.cell.edited{border:2px solid var(--ok)}
+.legend{font-size:13px;color:var(--mute);margin-top:8px}
+textarea{width:100%;font:15px/1.4 ui-monospace,Menlo,monospace;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);resize:vertical}
+ol{padding-left:1.3em;margin:6px 0 10px}
+li{margin:4px 0}
+ul{padding-left:1.3em;margin:6px 0 10px}
+a{color:var(--acc)}
+a.btn{text-decoration:none}
+details h3{font-size:16px;margin:14px 0 4px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;background:var(--bg);padding:1px 4px;border-radius:4px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+.note{font-size:14px;color:var(--mute)}
+.empty-msg{color:var(--mute);font-size:15px}
+dialog{border:0;border-radius:12px;padding:16px;background:var(--panel);color:var(--ink);max-width:min(92vw,420px)}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.pick button{font-size:20px;padding:0}
+.pick button.on{background:var(--ink);color:var(--panel)}
+.manual{display:none;margin-top:8px;font-size:14px;color:var(--acc);font-weight:700}
+.manual.on{display:block}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:10px;overflow:hidden;margin-top:12px}
+.seg button{border:0;border-radius:0;min-width:96px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+</style>
+</head>
+<body>
+<main>
+<p class="note"><a href="../">← ツール一覧</a></p>
+<h1>マークシート読み取り</h1>
+<p class="lead">情報Ⅰと国語の解答用紙を撮ると、塗った答えを読み取ります。確かめてコピーしたら、Safariで開いたGoogleフォームでショートカットかブックマークレットを使うだけで、解答欄が埋まります。写真はこの端末の中だけで処理し、どこにも送りません。</p>
+<div class="seg" id="seg"><button type="button" data-s="info" aria-pressed="true">情報Ⅰ</button><button type="button" data-s="koku" aria-pressed="false">国語</button></div>
+
+<section>
+<h2><b>1</b>写真を撮る</h2>
+<div class="slots" id="slots"></div>
+<p class="note" id="photoNote"></p>
+</section>
+
+<section>
+<h2><b>2</b>確かめる</h2>
+<p class="note">マスをタップすると答えを直せます。オレンジ枠は、マークが薄い・2つ以上あるなど、確かめてほしいところです。</p>
+<div class="probs" id="probs"><p class="empty-msg">写真を読み取ると、ここに答えが出ます。</p></div>
+</section>
+
+<section>
+<h2><b>3</b>フォームに入れる</h2>
+<div class="card">
+<textarea id="out" rows="3" readonly aria-label="読み取り結果"></textarea>
+<div class="row" style="margin-top:10px"><button class="pri" id="copy" type="button">結果をコピー</button><span class="status" id="copyMsg"></span></div>
+<ol>
+<li>SafariでGoogleフォームを開きます。</li>
+<li><b>ショートカットの場合:</b> 共有ボタンから「Autofill Mark Sheet」を選びます。貼り付けは要りません。<br><b>ブックマークの場合:</b> ブックマークから「マーク入力」をタップし、出てきた欄に貼り付けてOKを押します。</li>
+<li>答えが入った状態でフォームが開き直るので、中身を確かめて、名前などを入れてから自分で送信します。</li>
+</ol>
+<p class="note">どちらも送信はしません。フォームの設問名から欄を探すので、回が変わっても同じように使えます。情報Ⅰは「第1問　解答記号アイ」のような名前で探し、「アイ」のような完答の欄には2つの数字を続けて入れます。国語は「解答番号12」のような名前で探し、選択肢の中から同じ数字を選びます。</p>
+</div>
+</section>
+
+<section>
+<details id="setup" open>
+<summary>はじめに1回だけ：ショートカットかブックマークを用意する</summary>
+<h3>A. ショートカット（共有ボタンから使う）</h3>
+<p><a class="btn pri" href="__SHORTCUT_URL__">ショートカットを追加する（iCloud）</a></p>
+<p class="note">上のボタンで追加したときは、ここから下の手順は要りません。自分で作るときだけ、次の手順でコードを入れてください。</p>
+<p class="note">ショートカットの「Webページで JavaScript を実行」には、ブックマーク用のコード（javascript: で始まるもの）は使えません。こちらの専用コードを使ってください。</p>
+<ol>
+<li>ショートカットの「Receive（入力を受け取る）」の種類に「Safari web pages（Safari Webページ）」が入っているか確かめます。</li>
+<li>「Run JavaScript on Web Page」の中身を全部消して、下の「ショートカット用コードをコピー」で貼り付けます。</li>
+<li>コードの1行目にある <code>★ここをClipboardに置き換え★</code> の部分（★も含めて）を消し、その位置にキーボードの上の変数バーから「Clipboard（クリップボード）」を入れます。<code>String.raw`</code> と <code>`;</code> の間に入ればOKです。</li>
+<li>その下に「Open URLs（URLを開く）」を足し、入力を「JavaScript Result」にします。</li>
+</ol>
+<div class="row"><button id="copySc" type="button">ショートカット用コードをコピー</button><span class="status" id="scMsg"></span></div>
+<textarea id="sc" rows="4" readonly aria-label="ショートカット用のコード" style="margin-top:10px"></textarea>
+<p class="note">うまくいかないときは、フォームのページの上に赤い帯で理由が出ます。</p>
+<h3 style="margin-top:18px">B. ブックマークレット（ブックマークから使う）</h3>
+<ol>
+<li>下の「ブックマーク用コードをコピー」を押します。</li>
+<li>Safariで、どのページでもよいのでブックマークに追加し、名前を「マーク入力」にします。</li>
+<li>ブックマークの一覧で「編集」から「マーク入力」を開き、アドレス欄の中身を消して、コピーしたコードを貼り付けて保存します。</li>
+</ol>
+<div class="row"><button id="copyBm" type="button">ブックマーク用コードをコピー</button><span class="status" id="bmMsg"></span></div>
+<textarea id="bm" rows="3" readonly aria-label="ブックマークレットのコード" style="margin-top:10px"></textarea>
+<p class="note">LINEなどアプリの中のブラウザではどちらも動きません。フォームのリンクはSafariで開いてください。</p>
+</details>
+</section>
+
+<section>
+<details>
+<summary>写真とデータの扱い</summary>
+<ul>
+<li>写真の読み取りは、このページの中（あなたの端末）だけで行います。写真や読み取り結果をサーバーに送ることはありません。</li>
+<li>ショートカットとブックマークレットは、答えを入れたフォームを開き直すだけです。フォームを自動で送信することはありません。</li>
+<li>このページはフォントの読み込みのために Google Fonts に接続します。</li>
+</ul>
+<p class="note">ソースコード: <a href="https://github.com/igarinpiano/helper-tool">igarinpiano/helper-tool</a></p>
+</details>
+</section>
+</main>
+
+<dialog id="dlg"><form method="dialog">
+<strong id="dlgTitle"></strong>
+<div class="pick" id="pick"></div>
+<div class="row"><button value="cancel">やめる</button></div>
+</form></dialog>
+
+<script>
+__OMR__
+</script>
+<script>
+{
+const BM = __BM__;
+const SC = __SC__;
+const { KANA, SYMS } = OMR;
+const FLAG = { multi: '2つ以上', weak: '薄め', faint: '薄い跡' };
+const SUBJ = {
+  info: { sides: [{ name: '第1面', label: '第1問・第2問' }, { name: '第2面', label: '第3問・第4問' }], syms: SYMS,
+    note: 'シート全体が入るように、横向きで真上から撮ると確実です。各ブロックの四隅にある黒い四角が4つとも写っていれば、少し斜めでも読めます。赤ペンの書き込みは無視します。',
+    order: ['左ブロックの左上', '左ブロックの右上', '左ブロックの左下', '左ブロックの右下', '右ブロックの左上', '右ブロックの右上', '右ブロックの左下', '右ブロックの右下'].map(t => `写真の${t}の黒い四角`) },
+  koku: { sides: [{ name: '解答用紙', label: '解答番号1〜52' }], syms: OMR.KSYMS,
+    note: '解答欄の4つの表がすべて入るように、横向きで真上から撮ると確実です。表の赤い枠から位置を合わせるので、枠の四隅が切れないようにしてください。赤ペンの書き込みは無視します。',
+    order: ['1列目の表（解答番号1）の左上の角', '4列目の表（解答番号40）の右上の角', '1列目の表の左下の角', '4列目の表の右下の角'] }
+};
+const states = { info: { p: {}, sides: [{}, {}] }, koku: { p: {}, sides: [{}] } };
+let subj = 'info', state = states.info;
+const slots = document.getElementById('slots');
+function renderSlots() {
+  slots.innerHTML = SUBJ[subj].sides.map((s, i) => `<div class="card" id="side${i}">
+<h3>${s.name}（${s.label}）</h3>
+<div class="row"><label class="btn pri">撮る・選ぶ<input type="file" accept="image/*" data-i="${i}"></label>
+<button type="button" class="manBtn" data-i="${i}" hidden>角を手で合わせる</button></div>
+<div class="manual" id="man${i}"></div>
+<canvas id="cv${i}" hidden></canvas>
+<div class="status" id="st${i}"></div></div>`).join('');
+  document.getElementById('photoNote').textContent = SUBJ[subj].note;
+  state.sides.forEach((sd, i) => { if (sd.canvas) { document.querySelector(`.manBtn[data-i="${i}"]`).hidden = false; draw(i); if (sd.msg) setStatus(i, sd.msg[0], sd.msg[1]); } });
+}
+function setSubj(s) {
+  subj = s; state = states[s];
+  document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === s)));
+  try { localStorage.setItem('omr-subj', s); } catch (e) {}
+  renderSlots(); renderProbs();
+}
+document.getElementById('seg').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b && b.dataset.s !== subj) setSubj(b.dataset.s); });
+
+document.getElementById('bm').value = BM;
+document.getElementById('sc').value = SC;
+
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => res(im); im.onerror = () => rej(new Error('画像を開けませんでした'));
+    im.src = url;
+  });
+}
+function toImageData(im) {
+  const W = im.naturalWidth, H = im.naturalHeight, s = Math.min(1, 1600 / Math.max(W, H));
+  const c = document.createElement('canvas'); c.width = Math.round(W * s); c.height = Math.round(H * s);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, c.width, c.height);
+  return { canvas: c, data: x.getImageData(0, 0, c.width, c.height) };
+}
+function setStatus(i, text, bad) { state.sides[i].msg = [text, bad]; const e = document.getElementById('st' + i); if (!e) return; e.textContent = text; e.classList.toggle('bad', !!bad); }
+
+async function onFile(i, file) {
+  if (!file) return;
+  const st = state, sj = subj;
+  st.sides[i] = {}; setStatus(i, '読み取り中…');
+  try {
+    const im = await loadImage(file), { canvas, data } = toImageData(im);
+    const side = st.sides[i] = { canvas, data, taps: [] };
+    await new Promise(r => setTimeout(r, 20));
+    const r = sj === 'koku' ? OMR.analyzeKokugo(data) : OMR.analyze(data);
+    side.squares = sj === 'koku' ? [] : (r.squares || OMR.findSquares(data));
+    if (st !== state) { side.result = r.ok ? r : null; if (r.ok) applyTo(st, sj, i, r); return; }
+    document.querySelector(`.manBtn[data-i="${i}"]`).hidden = false;
+    if (!r.ok) { side.result = null; draw(i); setStatus(i, sj === 'koku' ? '解答欄の4つの表が見つかりませんでした。撮り直すか、「角を手で合わせる」で合わせてください。' : '四隅の黒い四角が見つかりませんでした。撮り直すか、「角を手で合わせる」で合わせてください。', true); return; }
+    apply(i, r);
+  } catch (e) { setStatus(i, e.message || '読み取りに失敗しました', true); }
+}
+function applyTo(st, sj, i, r) {
+  st.sides[i].result = r;
+  if (sj === 'koku') st.p.k = r.blocks.flatMap(b => b.answers).map(a => ({ value: a.value, flag: a.flag }));
+  else [[1, 2], [3, 4]][i].forEach((p, k) => { st.p[p] = r.blocks[k].answers.map(a => ({ value: a.value, flag: a.flag })); });
+}
+function apply(i, r) {
+  applyTo(state, subj, i, r);
+  draw(i); renderProbs();
+  const all = r.blocks.flatMap(b => b.answers), n = all.filter(a => a.value).length, f = all.filter(a => a.flag).length;
+  setStatus(i, `${n}個のマークを読み取りました。` + (f ? `確かめてほしいところが${f}か所あります。` : ''));
+}
+function draw(i) {
+  const side = state.sides[i], cv = document.getElementById('cv' + i);
+  if (!cv || !side.canvas) return;
+  cv.hidden = false; cv.width = side.canvas.width; cv.height = side.canvas.height;
+  const x = cv.getContext('2d'); x.drawImage(side.canvas, 0, 0);
+  const lw = Math.max(2, cv.width / 500);
+  if (side.result) side.result.blocks.forEach(b => {
+    const c = b.corners; x.strokeStyle = '#c8371e'; x.lineWidth = lw;
+    x.beginPath(); x.moveTo(...c.TL); x.lineTo(...c.TR); x.lineTo(...c.BR); x.lineTo(...c.BL); x.closePath(); x.stroke();
+    b.answers.forEach(a => {
+      if (!a.value && !a.flag) return;
+      const [px, py] = a.pos[a.best];
+      x.strokeStyle = a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * 1.3;
+      x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke();
+    });
+  });
+  if (side.taps) side.taps.forEach((t, k) => { x.fillStyle = '#c8371e'; x.beginPath(); x.arc(t[0], t[1], lw * 4, 0, 7); x.fill(); });
+}
+const EMPTY = '<p class="empty-msg">写真を読み取ると、ここに答えが出ます。</p>';
+function cellsHtml(rows, key, label, max) {
+  let last = -1; rows.forEach((r, k) => { if (r.value || r.flag) last = k; });
+  const show = Math.min(max, Math.max(last + 2, 1));
+  return rows.slice(0, show).map((r, k) => `<button type="button" class="cell${r.value ? '' : ' empty'}${r.flag ? ' flag' : ''}${r.edited ? ' edited' : ''}" data-p="${key}" data-k="${k}" aria-label="${label(k)} ${r.value || '空欄'}${r.flag ? ' ' + FLAG[r.flag] : ''}"><span>${label(k)}${r.flag ? ' ' + FLAG[r.flag] : ''}</span><strong>${r.value || '－'}</strong></button>`).join('');
+}
+function renderProbs() {
+  const box = document.getElementById('probs');
+  if (subj === 'koku') {
+    const rows = state.p.k;
+    if (!rows) { box.innerHTML = EMPTY; updateOut(); return; }
+    const fl = rows.filter(r => r.flag).length;
+    box.innerHTML = `<div class="card prob" style="grid-column:1/-1"><h3>国語 <small>${rows.filter(r => r.value).length}個${fl ? `・確認${fl}` : ''}</small></h3><div class="cells">` +
+      cellsHtml(rows, 'k', k => String(k + 1), 52) + `</div></div><p class="legend">上の小さい数字が解答番号です。最後の番号の次の1マスは空欄で出しています。</p>`;
+    updateOut(); return;
+  }
+  const probs = [1, 2, 3, 4].filter(p => state.p[p]);
+  if (!probs.length) { box.innerHTML = EMPTY; updateOut(); return; }
+  box.innerHTML = probs.map(p => {
+    const rows = state.p[p], fl = rows.filter(r => r.flag).length;
+    return `<div class="card prob"><h3>第${p}問 <small>${rows.filter(r => r.value).length}行${fl ? `・確認${fl}` : ''}</small></h3><div class="cells">` +
+      cellsHtml(rows, p, k => KANA[k], 30) + `</div></div>`;
+  }).join('') + '<p class="legend">最後の行の次の1マスは空欄で出しています。読み落としがあればタップして入れてください。</p>';
+  updateOut();
+}
+function encode() {
+  if (subj === 'koku') return state.p.k ? 'OMRK ' + state.p.k.map(r => r.value || '-').join('').replace(/-+$/, '') : '';
+  const ps = [1, 2, 3, 4].filter(p => state.p[p]);
+  return ps.length ? 'OMR1 ' + ps.map(p => p + '=' + state.p[p].map(r => r.value || '-').join('').replace(/-+$/, '')).join(' ') : '';
+}
+function updateOut() { document.getElementById('out').value = encode(); }
+
+let editing = null;
+const dlg = document.getElementById('dlg'), pick = document.getElementById('pick');
+document.getElementById('probs').addEventListener('click', e => {
+  const b = e.target.closest('.cell'); if (!b) return;
+  editing = { p: b.dataset.p, k: +b.dataset.k };
+  const cur = state.p[editing.p][editing.k].value;
+  document.getElementById('dlgTitle').textContent = subj === 'koku' ? `解答番号${editing.k + 1} の答え` : `第${editing.p}問 ${KANA[editing.k]} の答え`;
+  pick.innerHTML = SUBJ[subj].syms.map(s => `<button type="button" data-v="${s}" class="${cur === s ? 'on' : ''}">${s}</button>`).join('') +
+    `<button type="button" data-v="" class="${cur ? '' : 'on'}" style="grid-column:1/-1;font-size:16px">空欄にする</button>`;
+  dlg.showModal();
+});
+pick.addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]'); if (!b || !editing) return;
+  const r = state.p[editing.p][editing.k]; r.value = b.dataset.v || null; r.flag = ''; r.edited = true;
+  dlg.close(); renderProbs();
+});
+
+slots.addEventListener('change', e => { const t = e.target; if (t.type === 'file') { onFile(+t.dataset.i, t.files[0]); t.value = ''; } });
+
+// Manual corners. 情報Ⅰ: 8 corner squares. 国語: 4 outer corners of the answer area.
+function manualPrompt(i) { const s = state.sides[i], o = SUBJ[subj].order, m = document.getElementById('man' + i); m.classList.add('on'); m.textContent = `${o[s.taps.length]}をタップ（${s.taps.length + 1}/${o.length}）`; }
+slots.addEventListener('click', e => {
+  const mb = e.target.closest('.manBtn');
+  if (mb) { const i = +mb.dataset.i, s = state.sides[i]; s.manual = true; s.taps = []; s.result = null; draw(i); manualPrompt(i); return; }
+  const cv = e.target.closest('canvas'); if (!cv) return;
+  const i = +cv.id.slice(2), s = state.sides[i]; if (!s.manual) return;
+  const rect = cv.getBoundingClientRect(), sc = cv.width / rect.width;
+  let x = (e.clientX - rect.left) * sc, y = (e.clientY - rect.top) * sc;
+  // snap to a detected square nearby
+  let best = null, bd = cv.width * 0.03;
+  for (const q of s.squares || []) { const d = Math.hypot(q.cx - x, q.cy - y); if (d < bd) { bd = d; best = q; } }
+  if (best) { x = best.cx; y = best.cy; }
+  s.taps.push([x, y]); draw(i);
+  const need = SUBJ[subj].order.length;
+  if (s.taps.length < need) { manualPrompt(i); return; }
+  s.manual = false; document.getElementById('man' + i).classList.remove('on');
+  const t = s.taps, mk = o => ({ TL: t[o], TR: t[o + 1], BL: t[o + 2], BR: t[o + 3] });
+  s.taps = [];
+  apply(i, subj === 'koku' ? OMR.kokugoFromOuter(s.data, mk(0)) : OMR.analyzeCorners(s.data, [mk(0), mk(4)]));
+});
+
+async function copyText(text, msgEl, ta) {
+  if (!text) { msgEl.textContent = 'まだ読み取り結果がありません'; return; }
+  try { await navigator.clipboard.writeText(text); msgEl.textContent = 'コピーしました'; return; } catch (e) {}
+  try { ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); if (document.execCommand('copy')) { msgEl.textContent = 'コピーしました'; return; } } catch (e) {}
+  msgEl.textContent = '自動でコピーできませんでした。上の欄を長押しして全選択・コピーしてください。';
+}
+document.getElementById('copy').addEventListener('click', () => copyText(document.getElementById('out').value, document.getElementById('copyMsg'), document.getElementById('out')));
+document.getElementById('copySc').addEventListener('click', () => copyText(SC, document.getElementById('scMsg'), document.getElementById('sc')));
+document.getElementById('copyBm').addEventListener('click', () => copyText(BM, document.getElementById('bmMsg'), document.getElementById('bm')));
+let saved = 'info'; try { saved = localStorage.getItem('omr-subj') || 'info'; } catch (e) {}
+setSubj(SUBJ[saved] ? saved : 'info');
+}
+</script>
+</body>
+</html>
