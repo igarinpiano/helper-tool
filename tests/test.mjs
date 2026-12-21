@@ -161,11 +161,94 @@ test('採点: 数字のひな形が全部そろっていて、ラーンズの用
   assert.equal(ctx.OMR.analyzeLearns(blank).ok, false);
 });
 
-test('自動採点のページに読み取りのコードが入り、一覧ページからリンクされる', () => {
-  const html = built('marksheet-reader/grade.html');
-  assert.ok(!/__(OMR|KEYTPL|KEY)__/.test(html));
-  assert.ok(html.includes('analyzeLearns') && html.includes('readKey') && html.includes('KEY_TPL'));
-  assert.ok(built('index.html').includes('href="marksheet-reader/grade.html"'));
+test('1つにまとめたページに読み取り・採点・型のコードが入り、前の採点ページは採点のタブへ移る', () => {
+  const html = built('marksheet-reader/index.html');
+  assert.ok(!/__(OMR|KEYTPL|KEY|TMPL|BM|SC|SHORTCUT_URL)__/.test(html));
+  for (const w of ['analyzeLearns', 'readKey', 'KEY_TPL', 'readPointsColumn', 'data-tab="grade"', 'data-tab="tmpl"', 'id="copy"']) assert.ok(html.includes(w), w);
+  const old = built('marksheet-reader/grade.html');
+  assert.ok(old.includes("location.replace('./#grade')") && old.includes('url=./#grade'));
+  assert.ok(built('index.html').includes('href="marksheet-reader/#grade"'));
+});
+
+// ---- 型（いろいろなマークシート） ----
+// 印刷された丸（輪）と塗った丸を描いた、テスト用の用紙の画像を作る
+function drawSheet({ blocks, rows, cols, marks, angle = 0, W = 1800, H = 1300, pitch = 30, rowp = 36, bw = 20, bh = 25, ptsGroups }) {
+  const data = new Uint8ClampedArray(W * H * 4).fill(235);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  const ca = Math.cos(angle * Math.PI / 180), sa = Math.sin(angle * Math.PI / 180), cx = W / 2, cy = H / 2;
+  const rot = (x, y) => [cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca];
+  const dot = (x, y, v) => { const [X, Y] = rot(x, y), xi = Math.round(X), yi = Math.round(Y); if (xi < 0 || yi < 0 || xi >= W || yi >= H) return; const k = (yi * W + xi) * 4; data[k] = data[k + 1] = data[k + 2] = Math.min(data[k], v); };
+  const line = (x0, y0, x1, y1, v) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2); for (let i = 0; i <= n; i++) dot(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, v); };
+  blocks.forEach((b, bi) => {
+    const x0 = b.x, y0 = b.y;
+    // 外枠と行の線、見出しの列
+    line(x0 - pitch * 1.6, y0 - rowp / 2, x0 + pitch * (cols - 0.5), y0 - rowp / 2, 60);
+    for (let r = 0; r <= rows; r++) line(x0 - pitch * 1.6, y0 + (r - 0.5) * rowp, x0 + pitch * (cols - 0.5), y0 + (r - 0.5) * rowp, 170);
+    line(x0 - pitch * 0.75, y0 - rowp / 2, x0 - pitch * 0.75, y0 + (rows - 0.5) * rowp, 60);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const X = x0 + c * pitch, Y = y0 + r * rowp, filled = marks[bi][r] === c || (Array.isArray(marks[bi][r]) && marks[bi][r].includes(c));
+      for (let t = 0; t < 360; t += 2) for (const f of [1, 0.96]) dot(X + Math.cos(t * Math.PI / 180) * bw / 2 * f, Y + Math.sin(t * Math.PI / 180) * bh / 2 * f, 110);
+      if (filled) for (let yy = -bh / 2; yy <= bh / 2; yy += 0.5) for (let xx = -bw / 2; xx <= bw / 2; xx += 0.5) if ((xx / (bw / 2)) ** 2 + (yy / (bh / 2)) ** 2 <= 1) dot(X + xx, Y + yy, 30);
+    }
+    // 配点の欄（区切り線だけ）
+    if (ptsGroups) {
+      const L = x0 + pitch * (cols - 0.5), R = L + pitch;
+      line(R, y0 - rowp / 2, R, y0 + (rows - 0.5) * rowp, 60);
+      let r0 = 0; for (const n of ptsGroups[bi]) { r0 += n; line(L, y0 + (r0 - 0.5) * rowp, R, y0 + (r0 - 0.5) * rowp, 90); }
+    }
+  });
+  return { width: W, height: H, data };
+}
+function loadTmpl() {
+  const ctx = loadGrading();
+  vm.runInContext(fs.readFileSync(path.join(root, 'marksheet-reader', 'tmpl.js'), 'utf8'), ctx);
+  return ctx;
+}
+// vm の中で作った配列は deepEqual で比べられないので、JSONにして比べる
+const same = (a, b, m) => assert.equal(JSON.stringify(a), JSON.stringify(b), m);
+const T2 = { name: 'テスト', syms: '-0123456789', labels: 'アイウエオカキクケコサシ', pages: [[{ label: '1', rows: 12, cols: 11 }, { label: '2', rows: 12, cols: 11 }]] };
+const M1 = [3, 8, 6, 2, 1, 6, 2, 1, 7, 2, 1, 6], M2 = [0, 0, 2, 6, 5, 0, 4, [2, 4], [2, 4], 5, 3, null];
+
+test('型: 印刷された丸から表を見つけ、少し傾いた写真でもマークを読む', () => {
+  const { TMPL } = loadTmpl();
+  for (const angle of [0, 2.5, -2]) {
+    const img = drawSheet({ blocks: [{ x: 300, y: 260 }, { x: 900, y: 260 }], rows: 12, cols: 11, marks: [M1, M2], angle });
+    const r = TMPL.readPage(img, T2, 0);
+    assert.ok(r.ok, `angle ${angle}`);
+    assert.equal(r.matched, 2);
+    same(r.blocks[0].answers.map(a => a.value), M1.map(c => '-0123456789'[c]), `angle ${angle}`);
+    same(r.blocks[1].answers.map(a => a.all.join('') || null), M2.map(c => c === null ? null : Array.isArray(c) ? c.map(i => '-0123456789'[i]).join('') : '-0123456789'[c]), `angle ${angle}`);
+  }
+});
+
+test('型: 型を作るときは、表の行と列の数を写真から数える', () => {
+  const { TMPL } = loadTmpl();
+  const img = drawSheet({ blocks: [{ x: 300, y: 260 }, { x: 900, y: 260 }], rows: 12, cols: 11, marks: [M1, M2] });
+  const d = TMPL.detectPage(img);
+  assert.ok(d.ok);
+  same(d.grids.map(g => [g.rows, g.cols]), [[12, 11], [12, 11]]);
+});
+
+test('型: チェックシートの配点の区切りで組を作り、同じ2つが塗られた続きの行は順不同にする', () => {
+  const { TMPL, KEYOCR } = loadTmpl();
+  const groups = [[2, 1, 3, 1, 1, 2, 2], [1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]];
+  const img = drawSheet({ blocks: [{ x: 300, y: 260 }, { x: 900, y: 260 }], rows: 12, cols: 11, marks: [M1, M2], ptsGroups: groups });
+  const r = TMPL.readPage(img, T2, 0);
+  const pcs = r.blocks.map(b => TMPL.readPointsColumn(img, b.grid));
+  same(pcs[0].groups.map(g => g.rows[1] - g.rows[0] + 1), groups[0]);
+  const key = TMPL.keyFromCheck(T2, [r], pcs);
+  assert.equal(key.length, 23); // 2の最後の行（シ）は正解がないので入らない
+  assert.equal(key[0].label, '1ア'); assert.equal(key[1].link, true); assert.equal(key[2].link, false);
+  const s = key.findIndex(k => k.label === '2ク'), u = key.findIndex(k => k.label === '2ケ');
+  assert.equal(key[s].ans, '1'); assert.equal(key[u].ans, '3'); assert.equal(key[u].free, true); assert.equal(key[s].free, false);
+  // 配点は数字が無いので空のまま、確かめる印がつく
+  assert.equal(key[0].check, true);
+  // 解答用紙のマークを行の名前で並べて採点する（順不同の2行は逆に塗っても正解）
+  key.forEach(k => { if (!k.link) k.pts = 2; });
+  const sheet = TMPL.readPage(drawSheet({ blocks: [{ x: 300, y: 260 }, { x: 900, y: 260 }], rows: 12, cols: 11, marks: [M1, [0, 0, 2, 6, 5, 0, 4, 4, 2, 5, 3, null]] }), T2, 0);
+  const marks = TMPL.marksFor(T2, [sheet], key).map(m => m.value);
+  const g = KEYOCR.gradeKey(key, marks);
+  assert.equal(g.total, g.max);
 });
 
 // 国語（決戦国語完答40 などの形）: 「解答番号N」が設問の説明にあり、選択肢は「① 本文…」、2つ選ぶ問題は表（グリッド）の行

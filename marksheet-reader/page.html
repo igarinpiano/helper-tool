@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>マークシート読み取り</title>
-<meta name="description" content="鉛筆で塗ったマークシートの写真から答えを読み取り、確認・修正してから、Googleフォームに入れるための結果をコピーするツールです。写真は端末の中だけで処理します。">
+<title>マークシート読み取り・採点</title>
+<meta name="description" content="鉛筆で塗ったマークシートの写真から答えを読み取り、Googleフォームに入れたり、正解表と照らして採点したりするツールです。新しい種類の用紙も「型」を作れば読めます。写真は端末の中だけで処理します。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -64,13 +64,49 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .seg{display:inline-flex;border:1px solid var(--ink);border-radius:10px;overflow:hidden;margin-top:12px}
 .seg button{border:0;border-radius:0;min-width:96px;font-weight:700}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--ink);background:var(--panel);color:var(--ink);max-width:100%}
+select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=text],input[type=number],input:not([type]){font:inherit;font-size:16px;min-height:40px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);max-width:100%}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.field input{color:var(--ink)}
+.warns{font-size:14px;color:var(--warn);margin:6px 0 0;padding-left:1.2em}
+.big{font-size:clamp(40px,10vw,64px);font-weight:700;line-height:1}
+.big small{font-size:20px;color:var(--mute);font-weight:400}
+.sub{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:12px}
+.sub div{border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.sub div span{display:block;font-size:13px;color:var(--mute)}
+.sub div strong{font-size:22px}
+.tblwrap{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:400}
+td input{width:3.2em;text-align:center;min-height:38px}
+td input.w2{width:3em}
+td.no{font-weight:700}
+tr.gstart td{border-top:2px solid var(--ink)}
+td .chk{width:22px;height:22px}
+.check input{border:2px solid var(--warn);background:light-dark(#fff4e5,#2e2214)}
+.res{font-weight:700;font-size:18px}
+.res.ok{color:var(--ok)}.res.ng{color:var(--acc)}.res.half{color:var(--warn)}
+input.flag{border:2px solid var(--warn)!important;background:light-dark(#fff4e5,#2e2214)!important}
+.slot{margin-top:12px}
+.slot h3 small{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--ink);border-radius:10px;overflow:hidden;margin-top:14px;width:fit-content;max-width:100%}
+.tabs a{min-height:44px;padding:9px 16px;font-weight:700;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.tabs a[aria-current=page]{background:var(--ink);color:var(--panel)}
+.tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
 </style>
 </head>
 <body>
 <main>
 <p class="note"><a href="../">← ツール一覧</a></p>
-<h1>マークシート読み取り</h1>
-<p class="lead">情報Ⅰと国語（赤い枠の用紙と、尚文出版の用紙）の解答用紙を撮ると、塗った答えを読み取ります。確かめてコピーしたら、Safariで開いたGoogleフォームでショートカットかブックマークレットを使うだけで、解答欄が埋まります。写真はこの端末の中だけで処理し、どこにも送りません。</p>
+<h1>マークシート読み取り・採点</h1>
+<p class="lead">マークシートの写真から塗った答えを読み取り、Googleフォームに入れたり、正解表と照らして採点したりします。写真はこの端末の中だけで処理し、どこにも送りません。</p>
+<nav class="tabs" id="tabs" aria-label="ページの切り替え"><a href="#form" data-t="form">フォーム入力</a><a href="#grade" data-t="grade">採点</a><a href="#tmpl" data-t="tmpl">型（新しい用紙）</a></nav>
+
+<div data-tab="form">
+<p class="lead" style="margin-top:14px">情報Ⅰと国語（赤い枠の用紙と、尚文出版の用紙）の解答用紙を撮ると、塗った答えを読み取ります。確かめてコピーしたら、Safariで開いたGoogleフォームでショートカットかブックマークレットを使うだけで、解答欄が埋まります。</p>
 <div class="seg" id="seg"><button type="button" data-s="info" aria-pressed="true">情報Ⅰ</button><button type="button" data-s="koku" aria-pressed="false">国語</button></div>
 
 <section>
@@ -138,6 +174,113 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 <p class="note">ソースコード: <a href="https://github.com/igarinpiano/helper-tool">igarinpiano/helper-tool</a></p>
 </details>
 </section>
+</div>
+
+<div data-tab="grade" hidden>
+<p class="lead">正解・配点の一覧やチェックシートの写真から正解と配点を読み取り、解答用紙の写真と照らして採点します。読み取った正解表は直してから回ごとに保存できます。</p>
+
+<section>
+<h2><b>0</b>用紙を選ぶ</h2>
+<div class="card">
+<div class="row"><select id="gKind" aria-label="採点する用紙"></select></div>
+<p class="note" id="gKindNote"></p>
+</div>
+</section>
+
+<section>
+<h2><b>1</b>正解表</h2>
+<div class="two">
+<div class="card">
+<h3 id="keyHead">写真から読む</h3>
+<div id="keyAuto">
+<div class="row"><label class="btn pri">正解表を撮る・選ぶ<input type="file" accept="image/*" id="keyFile"></label></div>
+<p class="note">正解表の表全体が入るように、真上から明るく撮ってください。解答番号が四角い枠に入っている表（赤ペンの書き込みは無視します）と、正解が赤い丸数字で書かれた表（※の順不同も読みます）を読めます。</p>
+<canvas id="keyCv" hidden></canvas>
+</div>
+<div id="keyTmpl" hidden></div>
+<div class="status" id="keySt"></div>
+<ul class="warns" id="keyWarn"></ul>
+</div>
+<div class="card">
+<h3>保存した正解表</h3>
+<div class="row"><select id="saved" aria-label="保存した正解表"></select><button type="button" id="load">読み込む</button><button type="button" id="del">消す</button></div>
+<div class="row" style="margin-top:10px"><input id="keyName" placeholder="名前（例: 化学 第1回）" aria-label="正解表の名前" style="flex:1"><button type="button" id="save">この正解表を保存</button></div>
+<div class="status" id="saveSt"></div>
+<h3 style="margin-top:14px">手で入れる</h3>
+<div class="row"><input type="number" id="nq" min="1" max="200" value="30" aria-label="問題の数" style="width:5em"><span>問の</span><button type="button" id="blank">空の表を作る</button></div>
+<p class="note">表のマスに正解と配点を入れます。大問の番号が変わるところで小計を分けます。型の用紙を選んでいるときは、型の行（1ア、1イ…）で空の表を作ります。</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2><b>2</b>解答用紙</h2>
+<div class="card" id="sheetAuto">
+<div class="row"><label class="btn pri">解答用紙を撮る・選ぶ<input type="file" accept="image/*" id="sheetFile"></label></div>
+<p class="note">ラーンズの解答用紙（1〜9, 0, a, b）、尚文出版の国語解答用紙（1〜9, 0）、赤い枠の国語解答用紙（1〜9）を読めます。解答欄の外枠が4つの角まで入るように撮ってください。横向き・縦向きのどちらでも読めます。</p>
+<canvas id="sheetCv" hidden></canvas>
+</div>
+<div id="sheetTmpl" hidden></div>
+<div class="status" id="sheetSt"></div>
+</section>
+
+<section>
+<h2><b>3</b>採点</h2>
+<div class="card">
+<div class="big" id="total">－<small></small></div>
+<div class="sub" id="subs"></div>
+<div class="tblwrap"><table>
+<thead><tr><th>番号</th><th>大問</th><th>正解</th><th>配点</th><th>上と<br>組</th><th>順不同</th><th>マーク</th><th>判定</th></tr></thead>
+<tbody id="tb"></tbody>
+</table></div>
+<p class="legend">オレンジ枠は、読み取りが怪しいところ（正解表）か、マークが薄い・2つ以上あるところ（解答用紙）です。「上と組」に印をつけた行は、上の行と全部合って配点がもらえます（配点は組の最初の行のもの）。「順不同」に印をつけた行は、上の行と答えの順序を問いません（合っている答え1つごとに配点がもらえます）。どのマスも直すとすぐ採点し直します。</p>
+</div>
+</section>
+
+<section>
+<details>
+<summary>読み取りのしくみと注意</summary>
+<ul>
+<li>型の用紙では、写真から印刷された丸を探し、縦横に等間隔に並んだ丸を表としてまとめます。型の行と列の数に合うように表の端を決め、紙が少し曲がっていても丸の位置に合わせます。</li>
+<li>チェックシート（正解が塗られた表）は、解答用紙と同じ型で読みます。右の「配点」の欄の区切り線で、何行ぶんで1つの配点かを決め、中の数字を読みます。同じ2つの数字が続けて塗られた行（シとスに1と3など）は順不同にします。</li>
+<li>赤い丸数字の正解表は、丸がどの列にあるかで正解を決め、その右の配点の数字を読みます。※がついた続きの行は順不同にし、小計の欄の区切り線で大問を分けます。</li>
+<li>解答番号が四角い枠に入っている正解表は、枠を手がかりに行を見つけ、その右の列から正解と配点の数字を読みます。</li>
+<li>ぼけた写真や、表が小さく写った写真は読み違えることがあります。必ず表と見比べてから保存してください。写真の上の緑の丸が読み取ったマーク、オレンジの丸が確かめてほしいマークです。</li>
+<li>正解・配点・マークは、どれもマスをタップして直せます。直した正解表は保存すると、この端末のこのブラウザに残ります。</li>
+</ul>
+</details>
+</section>
+</div>
+
+<div data-tab="tmpl" hidden>
+<p class="lead">新しい種類のマークシートを読めるようにするには、その用紙の「型」を1回だけ作ります。型は、どの面にどの表（大問）があり、それぞれ何行・何列か、列の選択肢と行の見出しは何か、を覚えておくものです。作った型は「採点」で使えます。</p>
+
+<section>
+<h2><b>1</b>保存した型</h2>
+<div class="card">
+<div class="row"><select id="tSaved" aria-label="保存した型"></select><button type="button" id="tEdit">直す</button><button type="button" id="tDel">消す</button></div>
+<p class="note" id="tSummary"></p>
+<div class="status" id="tSavedSt"></div>
+</div>
+</section>
+
+<section>
+<h2><b>2</b>型を作る</h2>
+<div class="card">
+<div class="two">
+<label class="field">名前<input id="tName" placeholder="例: 共テ演習 数学I・A"></label>
+<label class="field">選択肢（左の列から順に）<input id="tSyms" value="-0123456789" autocapitalize="off" spellcheck="false"></label>
+</div>
+<label class="field" style="margin-top:10px">行の見出し（上の行から順に、1文字ずつ）<input id="tLabels" value="アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ"></label>
+<p class="note">選択肢の「-」は「−」の欄です。1〜9と0の用紙なら「1234567890」にします。</p>
+<div id="tPages"></div>
+<div class="row" style="margin-top:12px"><label class="btn">面を足す（写真を撮る・選ぶ）<input type="file" accept="image/*" id="tAdd"></label></div>
+<p class="note">解答用紙を1面ずつ撮ります。印刷された丸を探して表を見つけるので、まだ塗っていない用紙でも、塗った用紙でも作れます。表の外枠まで入るように、真上から明るく撮ってください。</p>
+<div class="row" style="margin-top:12px"><button type="button" class="pri" id="tSave">この型を保存</button><button type="button" id="tClear">作り直す</button></div>
+<div class="status" id="tSt"></div>
+</div>
+</section>
+</div>
 </main>
 
 <dialog id="dlg"><form method="dialog">
@@ -148,6 +291,15 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 
 <script>
 __OMR__
+</script>
+<script>
+__KEYTPL__
+</script>
+<script>
+__KEY__
+</script>
+<script>
+__TMPL__
 </script>
 <script>
 {
@@ -346,6 +498,526 @@ document.getElementById('copySc').addEventListener('click', () => copyText(SC, d
 document.getElementById('copyBm').addEventListener('click', () => copyText(BM, document.getElementById('bmMsg'), document.getElementById('bm')));
 let saved = 'info'; try { saved = localStorage.getItem('omr-subj') || 'info'; } catch (e) {}
 setSubj(SUBJ[saved] ? saved : 'info');
+}
+</script>
+<script>
+{
+const FLAG = { multi: '2つ以上', weak: '薄め', faint: '薄い跡' };
+const LS = 'grade-keys-v1', CUR = 'grade-current-v1', TLS = 'omr-templates-v1', KIND = 'grade-kind-v1';
+let key = [];          // [{ans, pts, group, link, free, label?, check}]
+let marks = [];        // [{value, flag}]（key と同じ並び）
+const $ = id => document.getElementById(id);
+
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => res(im); im.onerror = () => rej(new Error('画像を開けませんでした'));
+    im.src = url;
+  });
+}
+function toCanvas(im, max, rot = 0) {
+  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, s = Math.min(1, max / Math.max(W, H));
+  const w = Math.round(W * s), h = Math.round(H * s), c = document.createElement('canvas');
+  const side = rot % 180 ? [h, w] : [w, h]; c.width = side[0]; c.height = side[1];
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.drawImage(im, -w / 2, -h / 2, w, h);
+  return { canvas: c, data: x.getImageData(0, 0, c.width, c.height) };
+}
+// confirm() は使えない環境がある（埋め込み表示など）ので、同じボタンを2回押して確かめる
+function twice(btn, label) {
+  if (btn.dataset.armed) { clearTimeout(+btn.dataset.armed); delete btn.dataset.armed; btn.textContent = btn.dataset.orig; return true; }
+  btn.dataset.orig = btn.textContent; btn.textContent = label;
+  btn.dataset.armed = String(setTimeout(() => { delete btn.dataset.armed; btn.textContent = btn.dataset.orig; }, 4000));
+  return false;
+}
+function status(id, t, bad) { const e = $(id); if (!e) return; e.textContent = t; e.classList.toggle('bad', !!bad); }
+const tick = () => new Promise(r => setTimeout(r, 30));
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// ---- 型 ----
+function templates() { try { return JSON.parse(localStorage.getItem(TLS) || '{}'); } catch (e) { return {}; } }
+function saveTemplates(all) { localStorage.setItem(TLS, JSON.stringify(all)); }
+function labelsOf(t) { return Array.from(t.labels || ''); }
+function tmplRows(t) { // 型の全部の行（1ア、1イ…）
+  const L = labelsOf(t), out = [];
+  t.pages.forEach(pb => pb.forEach(b => { for (let r = 0; r < b.rows; r++) out.push({ label: b.label + (L[r] || String(r + 1)), group: b.label }); }));
+  return out;
+}
+function tmplText(t) {
+  return t.pages.map((pb, i) => `第${i + 1}面: ` + pb.map(b => `大問${b.label}（${b.rows}行×${b.cols}列）`).join('、')).join(' / ') + `。選択肢「${t.syms}」`;
+}
+let kind = '';          // '' = いつもの用紙、それ以外は型の名前
+function curTmpl() { return kind ? templates()[kind] || null : null; }
+
+// ---- 型で1面を読む部品（写真・回転・手で合わせる） ----
+// 写真を回して（0, 90, 270, 180度）、型の表がいちばん多く・きれいに見つかった向きを使う
+async function readTmplPage(im, t, p, onStep) {
+  let best = null;
+  for (const rot of [0, 90, 270, 180]) {
+    const shot = toCanvas(im, 2400, rot);
+    const r = TMPL.readPage(shot.data, t, p);
+    if (r.ok && (!best || r.matched > best.r.matched || (r.matched === best.r.matched && r.quality > best.r.quality))) best = { shot, r, rot };
+    if (best && best.r.matched === t.pages[p].length && best.r.quality > 0.15) break;
+    if (onStep) onStep(); await tick();
+    if (rot === 270 && best) break; // 逆さまは最後の手段
+  }
+  return best;
+}
+function drawTmplPage(cv, shot, r, taps, extra) {
+  cv.hidden = false; cv.width = shot.canvas.width; cv.height = shot.canvas.height;
+  const x = cv.getContext('2d'); x.drawImage(shot.canvas, 0, 0);
+  const lw = Math.max(2, cv.width / 600);
+  if (r) r.blocks.forEach(b => {
+    if (b.missing) return;
+    const g = b.grid;
+    x.strokeStyle = '#2f6fd6'; x.lineWidth = lw;
+    const q = [g.H(-0.5, -0.5), g.H(g.cols - 0.5, -0.5), g.H(g.cols - 0.5, g.rows - 0.5), g.H(-0.5, g.rows - 0.5)];
+    x.beginPath(); x.moveTo(...q[0]); q.slice(1).forEach(p => x.lineTo(...p)); x.closePath(); x.stroke();
+    x.fillStyle = '#2f6fd6'; x.font = `bold ${Math.round(cv.width / 40)}px system-ui,sans-serif`; x.textBaseline = 'bottom';
+    x.fillText(b.label, q[0][0], q[0][1] - 4);
+    b.answers.forEach(a => {
+      if (!a.value && !a.flag) return;
+      const idx = a.all && a.all.length > 1 ? a.dk.map((d, i) => i).filter(i => a.dk[i] >= 0.18 && a.dk[i] >= a.dk[a.best] * 0.6) : [a.best];
+      x.strokeStyle = a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * 1.3;
+      idx.forEach(i => { const [px, py] = a.pos[i]; x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke(); });
+    });
+    if (extra) extra(x, b, lw);
+  });
+  (taps || []).forEach(t => { x.fillStyle = '#c8371e'; x.beginPath(); x.arc(t[0], t[1], lw * 4, 0, 7); x.fill(); });
+}
+// 型の面ごとの「撮る」カードを作る。kindName は '正解' か '解答'。
+function pageSlots(box, t, kindName, store, onRead) {
+  box.innerHTML = t.pages.map((pb, p) => `<div class="card slot" data-p="${p}">
+<h3>${kindName === '正解' ? 'チェックシート' : '解答用紙'} 第${p + 1}面 <small>${pb.map(b => '大問' + esc(b.label)).join('・')}</small></h3>
+<div class="row"><label class="btn pri">撮る・選ぶ<input type="file" accept="image/*" data-p="${p}"></label><button type="button" class="manT" data-p="${p}" hidden>表の四隅を手で合わせる</button></div>
+<div class="manual" data-man="${p}"></div>
+<canvas data-cv="${p}" hidden></canvas>
+<div class="status" data-st="${p}"></div></div>`).join('');
+  const st = (p, text, bad) => { const e = box.querySelector(`[data-st="${p}"]`); e.textContent = text; e.classList.toggle('bad', !!bad); };
+  const redraw = p => { const s = store[p]; if (s && s.shot) drawTmplPage(box.querySelector(`[data-cv="${p}"]`), s.shot, s.r, s.taps, s.extra); };
+  t.pages.forEach((_, p) => { if (store[p]) { box.querySelector(`.manT[data-p="${p}"]`).hidden = false; redraw(p); if (store[p].msg) st(p, ...store[p].msg); } });
+  box.onchange = async e => {
+    const inp = e.target; if (inp.type !== 'file') return;
+    const p = +inp.dataset.p, f = inp.files[0]; inp.value = ''; if (!f) return;
+    st(p, '読み取り中…'); await tick();
+    try {
+      const im = await loadImage(f), best = await readTmplPage(im, t, p);
+      box.querySelector(`.manT[data-p="${p}"]`).hidden = false;
+      if (!best) {
+        const shot = toCanvas(im, 2400); store[p] = { shot, r: null, im }; redraw(p);
+        store[p].msg = ['表が見つかりませんでした。撮り直すか、「表の四隅を手で合わせる」で合わせてください。', true]; st(p, ...store[p].msg); onRead(p); return;
+      }
+      store[p] = { shot: best.shot, r: best.r, im };
+      const miss = best.r.blocks.filter(b => b.missing).map(b => '大問' + b.label);
+      const msg = onRead(p) || '';
+      store[p].msg = [miss.length ? `${miss.join('・')}の表が見つかりませんでした。「表の四隅を手で合わせる」で合わせてください。` : `${best.r.matched}つの表を読み取りました。青い枠と緑の丸が写真と合っているか確かめてください。` + msg, !!miss.length];
+      st(p, ...store[p].msg); redraw(p);
+    } catch (err) { st(p, err.message || '読み取りに失敗しました', true); }
+  };
+  // 手で合わせる: 各表の、左上・右上・左下・右下の丸の中心を順にタップ
+  const names = ['左上', '右上', '左下', '右下'];
+  const prompt = p => {
+    const s = store[p], pb = t.pages[p], k = Math.floor(s.taps.length / 4), m = box.querySelector(`[data-man="${p}"]`);
+    m.classList.add('on'); m.textContent = `大問${pb[k].label}の表の、${names[s.taps.length % 4]}の丸の中心をタップ（${s.taps.length + 1}/${pb.length * 4}）`;
+  };
+  box.onclick = e => {
+    const mb = e.target.closest('.manT');
+    if (mb) { const p = +mb.dataset.p, s = store[p]; if (!s) return; s.manual = true; s.taps = []; s.r = null; redraw(p); prompt(p); return; }
+    const cv = e.target.closest('canvas'); if (!cv) return;
+    const p = +cv.dataset.cv, s = store[p]; if (!s || !s.manual) return;
+    const rect = cv.getBoundingClientRect(), sc = cv.width / rect.width;
+    s.taps.push([(e.clientX - rect.left) * sc, (e.clientY - rect.top) * sc]); redraw(p);
+    const pb = t.pages[p];
+    if (s.taps.length < pb.length * 4) { prompt(p); return; }
+    s.manual = false; box.querySelector(`[data-man="${p}"]`).classList.remove('on');
+    const grids = pb.map((b, k) => { const q = s.taps.slice(k * 4, k * 4 + 4); return TMPL.gridFromCorners(s.shot.data, { TL: q[0], TR: q[1], BL: q[2], BR: q[3] }, b.rows, b.cols); });
+    s.taps = [];
+    s.r = TMPL.readPage(s.shot.data, t, p, grids);
+    const msg = onRead(p) || '';
+    s.msg = ['手で合わせた位置で読み取りました。' + msg, false]; st(p, ...s.msg); redraw(p);
+  };
+}
+
+// ---- 用紙の選択 ----
+function refreshKinds() {
+  const all = templates(), names = Object.keys(all).sort();
+  if (kind && !all[kind]) kind = '';
+  $('gKind').innerHTML = `<option value="">いつもの用紙（ラーンズ・尚文出版・赤い枠の国語）</option>` + names.map(n => `<option value="${esc(n)}"${n === kind ? ' selected' : ''}>型: ${esc(n)}</option>`).join('');
+  $('gKind').value = kind;
+  const t = curTmpl();
+  $('gKindNote').textContent = t ? tmplText(t) : '新しい種類の用紙は「型」のタブで型を作ると、ここで選べます。';
+  $('keyAuto').hidden = !!t; $('keyTmpl').hidden = !t; $('sheetAuto').hidden = !!t; $('sheetTmpl').hidden = !t;
+  $('keyHead').textContent = t ? 'チェックシートから読む' : '写真から読む';
+  if (t) { pageSlots($('keyTmpl'), t, '正解', keyPages, onKeyPage); pageSlots($('sheetTmpl'), t, '解答', sheetPages, onSheetPage); }
+}
+$('gKind').addEventListener('change', () => {
+  kind = $('gKind').value; keyPages = []; sheetPages = []; marks = []; markEdits = {};
+  try { localStorage.setItem(KIND, kind); } catch (e) {}
+  refreshKinds(); status('keySt', ''); status('sheetSt', ''); render();
+});
+
+// ---- 正解表（いつもの用紙） ----
+let keyShot = null, keyPages = [], sheetPages = [], markEdits = {};
+$('keyFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  status('keySt', '読み取り中…'); $('keyWarn').innerHTML = ''; await tick();
+  try {
+    const im = await loadImage(f);
+    // まずそのまま読み、解答番号が1から順に読めなければ、写真を回して読み直す（横向き・逆さに撮った写真のため）
+    let best = null;
+    for (const rot of [0, 90, 270, 180]) {
+      const shot = toCanvas(im, 2600, rot), r = KEYOCR.readKey(shot.data);
+      if (r.ok && (!best || r.numOk > best.r.numOk)) best = { shot, r };
+      if (best && best.r.numOk >= Math.max(3, best.r.rows.length * 0.6)) break;
+      await tick();
+    }
+    if (best && best.r.numOk < 2) best = null;
+    if (!best) { keyShot = null; $('keyCv').hidden = true; status('keySt', '正解表の解答番号の枠が見つかりませんでした。表全体が入るように、近づいて撮り直してください。手で入れることもできます。', true); return; }
+    keyShot = best;
+    key = KEYOCR.keyRowsFrom(best.r);
+    afterKey(best.r.warnings.slice());
+    drawKey();
+  } catch (err) { status('keySt', err.message || '読み取りに失敗しました', true); }
+});
+function afterKey(warns) {
+  const nCheck = key.filter(r => r.check).length, tot = maxTotal();
+  status('keySt', `${key.length}問の正解と配点を読み取りました（合計${tot}点）。` + (nCheck ? `確かめてほしいところが${nCheck}か所あります。` : '') + '下の表と写真を見比べてください。');
+  if (tot % 50) warns.push(`配点の合計が${tot}点です。100点や200点満点の表なら、どこかの配点を読み違えています。`);
+  $('keyWarn').innerHTML = warns.map(w => `<li>${esc(w)}</li>`).join('');
+  syncMarks(); saveCurrent(); render();
+}
+function maxTotal() { return KEYOCR.gradeKey(key, []).max; }
+function drawKey() {
+  const cv = $('keyCv'); if (!keyShot) { cv.hidden = true; return; }
+  const { canvas } = keyShot.shot, r = keyShot.r;
+  cv.hidden = false; cv.width = canvas.width; cv.height = canvas.height;
+  const x = cv.getContext('2d'); x.drawImage(canvas, 0, 0);
+  const lw = Math.max(2, cv.width / 600);
+  x.lineWidth = lw; x.font = `bold ${Math.round(cv.width / 45)}px system-ui,sans-serif`; x.textBaseline = 'middle';
+  r.rows.forEach((row, i) => {
+    if (row.box) { x.strokeStyle = '#2f6fd6'; x.strokeRect(row.box.x0, row.box.y0, row.box.x1 - row.box.x0, row.box.y1 - row.box.y0); }
+    const lab = (boxes, text, bad) => boxes.forEach(b => {
+      x.strokeStyle = bad ? '#f08a00' : '#1fbf6a'; x.strokeRect(b.x0 - 3, b.y0 - 3, b.x1 - b.x0 + 6, b.y1 - b.y0 + 6);
+      const tx = b.x1 + 6, ty = (b.y0 + b.y1) / 2;
+      x.fillStyle = 'rgba(255,255,255,.85)'; x.fillRect(tx - 2, ty - cv.width / 80, cv.width / 40, cv.width / 40);
+      x.fillStyle = bad ? '#b15c00' : '#137a43'; x.fillText(text, tx, ty);
+    });
+    lab(row.ansBoxes || [], row.ans || '?', row.ansConf < 0.04);
+    lab(row.ptsBoxes || [], Number.isFinite(row.pts) ? String(row.pts) : '?', row.ptsConf < 0.04);
+  });
+}
+
+// ---- 正解表（型のチェックシート） ----
+function onKeyPage(p) {
+  const t = curTmpl(), s = keyPages[p]; if (!t || !s) return '';
+  // 配点の欄を読み、写真の上に区切りと数字を描く
+  s.pts = s.r ? s.r.blocks.map(b => b.missing ? null : TMPL.readPointsColumn(s.shot.data, b.grid)) : [];
+  s.extra = (x, b, lw) => {
+    const k = s.r.blocks.indexOf(b), pc = s.pts[k]; if (!pc) return;
+    x.font = `bold ${Math.round(b.pitch * 0.8)}px system-ui,sans-serif`; x.textBaseline = 'middle';
+    pc.groups.forEach(gp => {
+      const [a, z] = gp.rows, c = pc.left, d = pc.right;
+      const q = [b.grid.H(c, a - 0.5), b.grid.H(d, a - 0.5), b.grid.H(d, z + 0.5), b.grid.H(c, z + 0.5)];
+      x.strokeStyle = gp.shaded ? '#888' : (Number.isFinite(gp.pts) && !(gp.conf < 0.04) ? '#1fbf6a' : '#f08a00'); x.lineWidth = lw;
+      x.beginPath(); x.moveTo(...q[0]); q.slice(1).forEach(v => x.lineTo(...v)); x.closePath(); x.stroke();
+      if (!gp.shaded) { const m = b.grid.H(d + 0.6, (a + z) / 2); x.fillStyle = '#137a43'; x.fillText(Number.isFinite(gp.pts) ? String(gp.pts) : '?', m[0], m[1]); }
+    });
+  };
+  // 読めた面だけで正解表を作る（読めていない面の行は、あとで読めば入る）
+  const pages = t.pages.map((_, i) => keyPages[i] && keyPages[i].r), pcs = [];
+  t.pages.forEach((pb, i) => pb.forEach((b, k) => pcs.push(keyPages[i] && keyPages[i].pts ? keyPages[i].pts[k] : null)));
+  key = TMPL.keyFromCheck(t, pages, pcs);
+  const done = t.pages.filter((_, i) => keyPages[i] && keyPages[i].r).length;
+  const warns = done < t.pages.length ? [`チェックシートの${t.pages.length}面のうち${done}面を読みました。残りの面も撮ってください。`] : [];
+  afterKey(warns);
+  return '';
+}
+
+// ---- 保存 ----
+function savedAll() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } }
+function refreshSaved(sel) {
+  const all = savedAll(), names = Object.keys(all).sort((a, b) => (all[b].savedAt || 0) - (all[a].savedAt || 0));
+  $('saved').innerHTML = names.length ? names.map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('') : '<option value="">（まだありません）</option>';
+}
+function clean(rows) { return rows.map(r => { const o = { ans: r.ans, pts: r.pts, group: r.group, link: !!r.link, free: !!r.free }; if (r.label) o.label = r.label; return o; }); }
+$('save').addEventListener('click', () => {
+  const n = $('keyName').value.trim();
+  if (!key.length) { status('saveSt', '保存する正解表がありません', true); return; }
+  if (!n) { status('saveSt', '名前を入れてください', true); $('keyName').focus(); return; }
+  const all = savedAll(); all[n] = { rows: clean(key), savedAt: Date.now(), kind };
+  try { localStorage.setItem(LS, JSON.stringify(all)); } catch (e) { status('saveSt', '保存できませんでした（ブラウザの保存領域が使えません）', true); return; }
+  refreshSaved(n); status('saveSt', `「${n}」を保存しました`);
+});
+$('load').addEventListener('click', () => {
+  const n = $('saved').value, all = savedAll(); if (!n || !all[n]) return;
+  key = all[n].rows.map(r => ({ ...r, check: false })); keyShot = null; drawKey(); $('keyWarn').innerHTML = '';
+  // 型で作った正解表なら、その型に切り替える
+  const k = all[n].kind || '';
+  if (k !== kind && (!k || templates()[k])) { kind = k; sheetPages = []; marks = []; markEdits = {}; keyPages = []; try { localStorage.setItem(KIND, kind); } catch (e) {} refreshKinds(); }
+  $('keyName').value = n; status('keySt', `保存した「${n}」を使っています。`); status('saveSt', ''); syncMarks(); saveCurrent(); render();
+});
+$('del').addEventListener('click', () => {
+  const n = $('saved').value, all = savedAll(); if (!n || !all[n]) return;
+  if (!twice($('del'), 'もう一度押すと消します')) { status('saveSt', `「${n}」を消すときは、もう一度押してください`); return; }
+  delete all[n]; localStorage.setItem(LS, JSON.stringify(all)); refreshSaved(); status('saveSt', `「${n}」を消しました`);
+});
+$('blank').addEventListener('click', () => {
+  const t = curTmpl();
+  if (key.length && !twice($('blank'), 'もう一度押すと置き換えます')) { status('keySt', 'いまの正解表を空の表に置き換えるときは、もう一度押してください'); return; }
+  if (t) key = tmplRows(t).map(r => ({ ans: '', pts: '', group: r.group, label: r.label, link: false, free: false, check: false }));
+  else { const n = Math.max(1, Math.min(200, +$('nq').value || 30)); key = Array.from({ length: n }, () => ({ ans: '', pts: '', group: 1, link: false, check: false })); }
+  keyShot = null; drawKey(); $('keyWarn').innerHTML = ''; status('keySt', `${key.length}問の空の表を作りました。下の表に正解と配点を入れてください。`); syncMarks(); saveCurrent(); render();
+});
+function saveCurrent() { try { localStorage.setItem(CUR, JSON.stringify({ key: clean(key), name: $('keyName').value, kind })); } catch (e) {} }
+
+// ---- 解答用紙（いつもの用紙） ----
+let sheetShot = null;
+$('sheetFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  status('sheetSt', '読み取り中…'); await tick();
+  try {
+    const im = await loadImage(f), shot = toCanvas(im, 1600), r = readSheet(shot.data);
+    if (!r.ok) { sheetShot = null; $('sheetCv').hidden = true; status('sheetSt', '解答欄が見つかりませんでした。解答欄の外枠の4つの角まで入るように撮り直してください。', true); return; }
+    sheetShot = { shot, r };
+    marks = r.blocks.flatMap(b => b.answers).map(a => ({ value: a.value, flag: a.flag }));
+    drawSheet();
+    const n = key.length || marks.length, used = marks.slice(0, n);
+    const f2 = used.filter(a => a.flag).length;
+    status('sheetSt', `${used.filter(a => a.value).length}個のマークを読み取りました。` + (f2 ? `確かめてほしいところが${f2}か所あります。` : ''));
+    render();
+  } catch (err) { status('sheetSt', err.message || '読み取りに失敗しました', true); }
+});
+// ラーンズ（2つの表・1〜0,a,b）、尚文出版の国語（1つの大きな表・1〜0）、赤い枠の国語（4つの表・1〜9）の順に試す
+function readSheet(data) {
+  const tries = [() => OMR.analyzeLearns(data), () => OMR.analyzeShobun(data), () => OMR.analyzeKokugo(data)];
+  let best = null;
+  for (const t of tries) { const r = t(); if (r.ok && (!best || r.fit > best.fit)) best = r; if (best && best.fit > 0.6) break; }
+  return best || { ok: false };
+}
+function drawSheet() {
+  const cv = $('sheetCv'); if (!sheetShot) { cv.hidden = true; return; }
+  const { canvas } = sheetShot.shot, r = sheetShot.r;
+  cv.hidden = false; cv.width = canvas.width; cv.height = canvas.height;
+  const x = cv.getContext('2d'); x.drawImage(canvas, 0, 0);
+  const lw = Math.max(2, cv.width / 500);
+  r.blocks.forEach(b => {
+    const c = b.corners; x.strokeStyle = '#c8371e'; x.lineWidth = lw;
+    x.beginPath(); x.moveTo(...c.TL); x.lineTo(...c.TR); x.lineTo(...c.BR); x.lineTo(...c.BL); x.closePath(); x.stroke();
+    b.answers.forEach(a => {
+      if (!a.value && !a.flag) return;
+      const [px, py] = a.pos[a.best];
+      x.strokeStyle = a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * 1.3;
+      x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke();
+    });
+  });
+}
+
+// ---- 解答用紙（型） ----
+function onSheetPage() {
+  syncMarks(); render();
+  const t = curTmpl(); if (!t) return '';
+  const rows = key.length ? key : tmplRows(t);
+  const used = marks.slice(0, rows.length), f2 = used.filter(a => a && a.flag).length;
+  const msg = `${used.filter(a => a && a.value).length}個のマークを読み取りました。` + (f2 ? `確かめてほしいところが${f2}か所あります。` : '');
+  status('sheetSt', msg); return '';
+}
+// 型のときは、正解表の行の名前（1アなど）で解答用紙のマークを並べる。手で直したマークは名前で覚えておく。
+function syncMarks() {
+  const t = curTmpl(); if (!t) return;
+  const rows = key.length ? key : tmplRows(t);
+  const pages = t.pages.map((_, i) => sheetPages[i] && sheetPages[i].r);
+  if (!pages.some(Boolean)) { marks = []; return; }
+  marks = TMPL.marksFor(t, pages, rows).map((m, i) => markEdits[rows[i].label] !== undefined ? { value: markEdits[rows[i].label], flag: '' } : m);
+}
+
+// ---- 採点の表 ----
+function render() {
+  const n = Math.max(key.length, 0);
+  const tb = $('tb');
+  if (!n) { tb.innerHTML = `<tr><td colspan="8" class="note">正解表を読み取るか、保存した正解表を読み込むと、ここで採点します。</td></tr>`; $('total').innerHTML = '－<small></small>'; $('subs').innerHTML = ''; return; }
+  const mv = key.map((_, i) => marks[i] ? marks[i].value : null);
+  const g = KEYOCR.gradeKey(key, mv);
+  tb.innerHTML = key.map((k, i) => {
+    const m = marks[i] || {}, res = g.rows[i] || {}, gstart = i > 0 && key[i - 1].group !== k.group, no = k.label || String(i + 1);
+    const mark = res.ok ? (res.unitOk ? '<span class="res ok">○</span>' : '<span class="res half" title="組のほかの行が違います">△</span>') : (marks.length ? '<span class="res ng">×</span>' : '');
+    return `<tr class="${gstart ? 'gstart' : ''}${k.link || k.free ? '' : ' ustart'}">
+<td class="no">${esc(no)}</td>
+<td><input type="number" class="w2" data-i="${i}" data-f="group" value="${esc(k.group)}" min="1" aria-label="${esc(no)}の大問"></td>
+<td class="${k.check ? 'check' : ''}"><input data-i="${i}" data-f="ans" value="${esc(k.ans)}" maxlength="3" autocapitalize="off" aria-label="${esc(no)}の正解"></td>
+<td class="${k.check ? 'check' : ''}"><input type="number" class="w2" data-i="${i}" data-f="pts" value="${k.link ? '' : esc(k.pts)}" ${k.link ? 'disabled placeholder="組"' : ''} min="0" aria-label="${esc(no)}の配点"></td>
+<td><input type="checkbox" class="chk" data-i="${i}" data-f="link" ${k.link ? 'checked' : ''} ${i === 0 ? 'disabled' : ''} aria-label="${esc(no)}を上の行と組にする"></td>
+<td><input type="checkbox" class="chk" data-i="${i}" data-f="free" ${k.free ? 'checked' : ''} ${i === 0 ? 'disabled' : ''} aria-label="${esc(no)}と上の行の答えは順序を問わない"></td>
+<td><input data-i="${i}" data-f="mark" value="${esc(m.value || '')}" maxlength="3" autocapitalize="off" class="${m.flag ? 'flag' : ''}" aria-label="${esc(no)}のマーク${m.flag ? ' ' + FLAG[m.flag] : ''}" title="${m.flag ? FLAG[m.flag] : ''}"></td>
+<td>${mark}</td></tr>`;
+  }).join('');
+  $('total').innerHTML = marks.length ? `${g.total}<small> / ${g.max}点</small>` : `－<small> / ${g.max}点</small>`;
+  $('subs').innerHTML = Object.entries(g.groups).map(([k, v]) => `<div><span>第${esc(k)}問</span><strong>${marks.length ? v.score : '－'}</strong> / ${v.max}</div>`).join('');
+}
+$('tb').addEventListener('change', e => {
+  const t = e.target, i = +t.dataset.i, f = t.dataset.f; if (!f) return;
+  if (f === 'mark') {
+    const v = t.value.trim().toLowerCase() || null;
+    marks[i] = marks[i] || { value: null, flag: '' }; marks[i].value = v; marks[i].flag = '';
+    if (key[i] && key[i].label) markEdits[key[i].label] = v;
+  }
+  else if (f === 'link') { key[i].link = t.checked; if (t.checked) key[i].free = false; }
+  else if (f === 'free') { key[i].free = t.checked; if (t.checked) key[i].link = false; }
+  else if (f === 'ans') { key[i].ans = t.value.trim().toLowerCase(); key[i].check = false; }
+  else if (f === 'pts') { key[i].pts = t.value === '' ? '' : Number(t.value); key[i].check = false; }
+  else if (f === 'group') key[i].group = String(Math.max(1, Number(t.value) || 1));
+  saveCurrent(); render();
+});
+
+// ---- 型を作る ----
+let draft = { pages: [] };   // pages: [{ shot, found: [{grid, rows, cols, label, use}] }]
+function refreshTSaved(sel) {
+  const all = templates(), names = Object.keys(all).sort();
+  $('tSaved').innerHTML = names.length ? names.map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('') : '<option value="">（まだありません）</option>';
+  const t = all[$('tSaved').value]; $('tSummary').textContent = t ? tmplText(t) : '';
+}
+$('tSaved').addEventListener('change', () => refreshTSaved($('tSaved').value));
+function drawDraft(p) {
+  const d = draft.pages[p], cv = document.querySelector(`#tPages canvas[data-cv="${p}"]`); if (!d || !cv) return;
+  cv.hidden = false; cv.width = d.shot.canvas.width; cv.height = d.shot.canvas.height;
+  const x = cv.getContext('2d'); x.drawImage(d.shot.canvas, 0, 0);
+  const lw = Math.max(2, cv.width / 500);
+  d.found.forEach((f, k) => {
+    const g = f.grid, q = [g.H(-0.5, -0.5), g.H(g.cols - 0.5, -0.5), g.H(g.cols - 0.5, g.rows - 0.5), g.H(-0.5, g.rows - 0.5)];
+    x.strokeStyle = f.use ? '#2f6fd6' : '#999'; x.lineWidth = lw;
+    x.beginPath(); x.moveTo(...q[0]); q.slice(1).forEach(v => x.lineTo(...v)); x.closePath(); x.stroke();
+    x.fillStyle = f.use ? '#2f6fd6' : '#999';
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) { const [a, b] = g.H(c, r); x.beginPath(); x.arc(a, b, lw * 1.1, 0, 7); x.fill(); }
+    x.font = `bold ${Math.round(cv.width / 30)}px system-ui,sans-serif`; x.textBaseline = 'bottom';
+    x.fillText(`表${k + 1}`, q[0][0], q[0][1] - 4);
+  });
+  (d.taps || []).forEach(t => { x.fillStyle = '#c8371e'; x.beginPath(); x.arc(t[0], t[1], lw * 4, 0, 7); x.fill(); });
+}
+function renderDraft() {
+  $('tPages').innerHTML = draft.pages.map((d, p) => `<div class="card slot" data-p="${p}">
+<h3>第${p + 1}面 <small>${d.found.length}個の表</small></h3>
+<canvas data-cv="${p}" hidden></canvas>
+<div class="manual" data-man="${p}"></div>
+<div class="tblwrap"><table><thead><tr><th>表</th><th>使う</th><th>大問</th><th>行</th><th>列</th></tr></thead><tbody>
+${d.found.map((f, k) => `<tr><td class="no">表${k + 1}</td><td><input type="checkbox" class="chk" data-p="${p}" data-k="${k}" data-f="use" ${f.use ? 'checked' : ''} aria-label="表${k + 1}を使う"></td>
+<td><input class="w2" data-p="${p}" data-k="${k}" data-f="label" value="${esc(f.label)}" aria-label="表${k + 1}の大問"></td>
+<td><input type="number" class="w2" data-p="${p}" data-k="${k}" data-f="rows" value="${f.rows}" min="1" max="99" aria-label="表${k + 1}の行の数"></td>
+<td><input type="number" class="w2" data-p="${p}" data-k="${k}" data-f="cols" value="${f.cols}" min="2" max="30" aria-label="表${k + 1}の列の数"></td></tr>`).join('')}
+</tbody></table></div>
+<div class="row" style="margin-top:8px"><button type="button" class="tRe" data-p="${p}">行・列の数で読み直す</button><button type="button" class="tMan" data-p="${p}">表を手で足す</button><button type="button" class="tDrop" data-p="${p}">この面を外す</button></div>
+<p class="note">青い点が丸の位置です。点が丸からずれていたら、行と列の数を直して「読み直す」か、「表を手で足す」で四隅の丸をタップしてください。</p>
+<div class="status" data-st="${p}"></div></div>`).join('');
+  draft.pages.forEach((_, p) => drawDraft(p));
+}
+$('tAdd').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  status('tSt', '表を探しています…'); await tick();
+  try {
+    const im = await loadImage(f);
+    let best = null;
+    for (const rot of [0, 90, 270]) {
+      const shot = toCanvas(im, 2400, rot), d = TMPL.detectPage(shot.data);
+      // 縦に長い表（行が列より多い）が見つかる向きを使う
+      const score = d.ok ? d.grids.reduce((s, g) => s + g.rows * g.cols * (g.rows >= g.cols ? 1 : 0.3), 0) : -1;
+      if (!best || score > best.score) best = { shot, d, score };
+      if (d.ok && score > 0 && d.grids.every(g => g.rows >= g.cols)) break;
+      await tick();
+    }
+    const before = draft.pages.reduce((s, d) => s + d.found.length, 0);
+    const found = best.d.ok ? best.d.grids.map((g, k) => ({ grid: g.grid, rows: g.rows, cols: g.cols, label: String(before + k + 1), use: true })) : [];
+    draft.pages.push({ shot: best.shot, found, im });
+    renderDraft();
+    const syms = Array.from($('tSyms').value.trim());
+    const odd = found.filter(x => x.cols !== syms.length);
+    status('tSt', found.length ? `第${draft.pages.length}面で${found.length}個の表を見つけました（${found.map(x => `${x.rows}行×${x.cols}列`).join('、')}）。` + (odd.length ? `選択肢は${syms.length}個ですが、列の数が違う表があります。どちらかを直してください。` : '大問の番号を確かめて、ほかの面があれば足してください。') : '表が見つかりませんでした。「表を手で足す」で四隅の丸をタップしてください。', !found.length);
+  } catch (err) { status('tSt', err.message || '読み取りに失敗しました', true); }
+});
+$('tPages').addEventListener('change', e => {
+  const t = e.target, p = +t.dataset.p, k = +t.dataset.k, f = t.dataset.f; if (!f) return;
+  const x = draft.pages[p].found[k];
+  if (f === 'use') x.use = t.checked; else if (f === 'label') x.label = t.value.trim(); else x[f] = Math.max(1, Math.round(+t.value) || 1);
+  drawDraft(p);
+});
+$('tPages').addEventListener('click', async e => {
+  const btn = e.target.closest('button');
+  if (btn && btn.classList.contains('tRe')) {
+    const p = +btn.dataset.p, d = draft.pages[p], st = document.querySelector(`#tPages [data-st="${p}"]`);
+    st.textContent = '読み直しています…'; await tick();
+    const sizes = d.found.filter(x => x.use).map(x => ({ rows: x.rows, cols: x.cols }));
+    const f = TMPL.findGrids(d.shot.data, { sizes }), map = f.ok ? TMPL.matchPage(f.grids, sizes) : [];
+    let k = 0;
+    d.found.forEach(x => { if (!x.use) return; const gi = map[k++]; if (gi >= 0) x.grid = f.grids[gi]; });
+    renderDraft(); document.querySelector(`#tPages [data-st="${p}"]`).textContent = '読み直しました。点が丸の上にあるか確かめてください。';
+    return;
+  }
+  if (btn && btn.classList.contains('tDrop')) { const p = +btn.dataset.p; draft.pages.splice(p, 1); renderDraft(); return; }
+  if (btn && btn.classList.contains('tMan')) {
+    const p = +btn.dataset.p, d = draft.pages[p]; d.taps = []; d.manual = true;
+    const m = document.querySelector(`#tPages [data-man="${p}"]`); m.classList.add('on'); m.textContent = '足す表の、左上の丸の中心をタップ（1/4）'; drawDraft(p); return;
+  }
+  const cv = e.target.closest('canvas'); if (!cv) return;
+  const p = +cv.dataset.cv, d = draft.pages[p]; if (!d || !d.manual) return;
+  const rect = cv.getBoundingClientRect(), sc = cv.width / rect.width;
+  d.taps.push([(e.clientX - rect.left) * sc, (e.clientY - rect.top) * sc]); drawDraft(p);
+  const names = ['左上', '右上', '左下', '右下'], m = document.querySelector(`#tPages [data-man="${p}"]`);
+  if (d.taps.length < 4) { m.textContent = `足す表の、${names[d.taps.length]}の丸の中心をタップ（${d.taps.length + 1}/4）`; return; }
+  d.manual = false; m.classList.remove('on');
+  const like = d.found[0] || { rows: Array.from($('tLabels').value.trim()).length || 30, cols: Array.from($('tSyms').value.trim()).length || 10 };
+  const q = d.taps; d.taps = [];
+  const g = TMPL.gridFromCorners(d.shot.data, { TL: q[0], TR: q[1], BL: q[2], BR: q[3] }, like.rows, like.cols);
+  if (g) {
+    const before = draft.pages.slice(0, p).reduce((s, x) => s + x.found.length, 0) + d.found.length;
+    d.found.push({ grid: g, rows: like.rows, cols: like.cols, label: String(before + 1), use: true });
+  }
+  renderDraft();
+});
+$('tSave').addEventListener('click', () => {
+  const name = $('tName').value.trim(), syms = $('tSyms').value.trim(), labels = $('tLabels').value.trim();
+  if (!name) { status('tSt', '型の名前を入れてください', true); $('tName').focus(); return; }
+  if (!syms) { status('tSt', '選択肢を入れてください', true); return; }
+  const pages = draft.pages.map(d => d.found.filter(x => x.use).map(x => ({ label: x.label || '1', rows: x.rows, cols: x.cols }))).filter(pb => pb.length);
+  if (!pages.length) { status('tSt', '使う表がありません。写真から表を見つけてください。', true); return; }
+  const labs = pages.flat().map(b => b.label);
+  if (new Set(labs).size !== labs.length) { status('tSt', '大問の番号が重なっています。表ごとに違う番号にしてください。', true); return; }
+  const tooMany = pages.flat().find(b => b.rows > Array.from(labels).length);
+  const all = templates();
+  if (all[name] && !twice($('tSave'), 'もう一度押すと上書きします')) { status('tSt', `「${name}」はもうあります。上書きするときは、もう一度押してください`); return; }
+  all[name] = { name, syms, labels, pages, savedAt: Date.now() };
+  try { saveTemplates(all); } catch (e) { status('tSt', '保存できませんでした（ブラウザの保存領域が使えません）', true); return; }
+  status('tSt', `「${name}」を保存しました。「採点」のタブで選べます。` + (tooMany ? '行の見出しが行の数より少ないので、足りない行は番号で表します。' : ''));
+  refreshTSaved(name); refreshKinds();
+});
+$('tClear').addEventListener('click', () => { draft = { pages: [] }; renderDraft(); status('tSt', ''); });
+$('tEdit').addEventListener('click', () => {
+  const t = templates()[$('tSaved').value]; if (!t) return;
+  $('tName').value = t.name; $('tSyms').value = t.syms; $('tLabels').value = t.labels;
+  status('tSt', `「${t.name}」の名前・選択肢・行の見出しを入れました。表の大きさを変えるときは、写真から作り直してください。直したら「この型を保存」で上書きします。`);
+});
+$('tDel').addEventListener('click', () => {
+  const n = $('tSaved').value, all = templates(); if (!n || !all[n]) return;
+  if (!twice($('tDel'), 'もう一度押すと消します')) { status('tSavedSt', `型「${n}」を消すときは、もう一度押してください`); return; }
+  delete all[n]; saveTemplates(all); refreshTSaved(); refreshKinds(); status('tSavedSt', `型「${n}」を消しました`);
+});
+
+// 前回の続き
+try {
+  kind = localStorage.getItem(KIND) || '';
+  const cur = JSON.parse(localStorage.getItem(CUR) || 'null');
+  if (cur && cur.key && cur.key.length) { key = cur.key.map(r => ({ ...r, check: false })); $('keyName').value = cur.name || ''; if (cur.kind !== undefined) kind = cur.kind; status('keySt', '前回の正解表を使っています。'); }
+} catch (e) {}
+refreshKinds(); refreshSaved(); refreshTSaved(); render();
+}
+</script>
+<script>
+{
+// タブ: #form / #grade / #tmpl（前の「自動採点」のページは #grade に来ます）
+const tabs = ['form', 'grade', 'tmpl'];
+function show() {
+  const h = location.hash.slice(1), t = tabs.includes(h) ? h : 'form';
+  document.querySelectorAll('[data-tab]').forEach(e => { e.hidden = e.dataset.tab !== t; });
+  document.querySelectorAll('#tabs a').forEach(a => a.setAttribute('aria-current', a.dataset.t === t ? 'page' : 'false'));
+  document.title = { form: 'マークシート読み取り', grade: 'マークシート自動採点', tmpl: 'マークシートの型' }[t];
+}
+window.addEventListener('hashchange', show); show();
 }
 </script>
 </body>
