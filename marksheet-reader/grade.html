@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>マークシート自動採点</title>
+<meta name="claude:search" content="正解・配点一覧の写真から正解と配点を読み取り、ラーンズのマークシート解答用紙の写真を採点するページ。大問ごとの小計と合計を出し、正解表は表の中で直して回ごとに保存できる。写真は端末の中だけで処理する。">
 <meta name="description" content="正解・配点一覧の写真から正解と配点を読み取り、ラーンズの解答用紙の写真と照らして採点します。写真は端末の中だけで処理します。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#eeeae4);--mute:light-dark(#5d5853,#a59f97);--panel:light-dark(#fff,#211e1b);--line:light-dark(#d3cec7,#38332e);--acc:#c8371e;--ok:light-dark(#1f7a4d,#5cc28c);--warn:light-dark(#b15c00,#f0a24a);--warnbg:light-dark(#fff4e5,#2e2214)}
@@ -158,6 +159,13 @@ function toCanvas(im, max, rot = 0) {
   x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.drawImage(im, -w / 2, -h / 2, w, h);
   return { canvas: c, data: x.getImageData(0, 0, c.width, c.height) };
 }
+// confirm() は使えない環境がある（埋め込み表示など）ので、同じボタンを2回押して確かめる
+function twice(btn, label) {
+  if (btn.dataset.armed) { clearTimeout(+btn.dataset.armed); delete btn.dataset.armed; btn.textContent = btn.dataset.orig; return true; }
+  btn.dataset.orig = btn.textContent; btn.textContent = label;
+  btn.dataset.armed = String(setTimeout(() => { delete btn.dataset.armed; btn.textContent = btn.dataset.orig; }, 4000));
+  return false;
+}
 function status(id, t, bad) { const e = $(id); e.textContent = t; e.classList.toggle('bad', !!bad); }
 const tick = () => new Promise(r => setTimeout(r, 30));
 
@@ -234,12 +242,12 @@ $('load').addEventListener('click', () => {
 });
 $('del').addEventListener('click', () => {
   const n = $('saved').value, all = savedAll(); if (!n || !all[n]) return;
-  if (!confirm(`「${n}」を消しますか？`)) return;
+  if (!twice($('del'), 'もう一度押すと消します')) { status('saveSt', `「${n}」を消すときは、もう一度押してください`); return; }
   delete all[n]; localStorage.setItem(LS, JSON.stringify(all)); refreshSaved(); status('saveSt', `「${n}」を消しました`);
 });
 $('blank').addEventListener('click', () => {
   const n = Math.max(1, Math.min(50, +$('nq').value || 30));
-  if (key.length && !confirm('いまの正解表を空の表に置き換えますか？')) return;
+  if (key.length && !twice($('blank'), 'もう一度押すと置き換えます')) { status('keySt', 'いまの正解表を空の表に置き換えるときは、もう一度押してください'); return; }
   key = Array.from({ length: n }, () => ({ ans: '', pts: '', group: 1, link: false, check: false }));
   keyShot = null; drawKey(); $('keyWarn').innerHTML = ''; status('keySt', `${n}問の空の表を作りました。下の表に正解と配点を入れてください。`); saveCurrent(); render();
 });
