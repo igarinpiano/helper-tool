@@ -149,7 +149,7 @@ function boxColumns(boxes) {
 }
 
 // Main entry. opts.rows: expected number of answers (optional).
-function readKey(img, opts = {}) {
+function readBoxKey(img, opts = {}) {
   const { width: w, height: h } = img, g = keyGray(img), I = integral(g, w, h), S = Math.max(w, h);
   const b = binarize(g, w, h, I, Math.round(S / 80), 0.8);
   const { lab, comps } = components(b, w, h);
@@ -211,7 +211,9 @@ function readKey(img, opts = {}) {
     // the 対応 column reads as letters).
     const firstIdx = big.findIndex(cl => cl.digit > 0.45 || cl.letter > 0.45);
     const ans = firstIdx >= 0 ? big[firstIdx] : null;
-    const pts = ans ? big.slice(firstIdx + 1).find(cl => cl.isDigit) || null : null;
+    // 配点 = the most digit-like column after 正解 (faint leftovers of red checks read as poor digits)
+    let pts = null;
+    if (ans) for (const cl of big.slice(firstIdx + 1)) if (cl.isDigit && (!pts || cl.digit * Math.min(1, cl.items.length / col.length) > pts.digit * Math.min(1, pts.items.length / col.length))) pts = cl;
     cells.push({ ci, pitch, line, col, clusters: big, ans, pts, tilt: -line.b });
   });
 
@@ -304,31 +306,272 @@ function readKey(img, opts = {}) {
   return { ok: true, rows: out, warnings, boxes: boxes.length, cols: cols.length, boxMismatch, numOk, localTemplates: local.length, debug: { cells: cells.map(c => ({ pitch: c.pitch, tilt: +c.tilt.toFixed(3), clusters: c.clusters.map(cl => ({ dx: +cl.dx.toFixed(2), n: cl.items.length, digit: +(cl.digit||0).toFixed(2), letter: +(cl.letter||0).toFixed(2) })) })) } };
 }
 
-// Grade. keyRows: [{ans, pts, group, link}] in order (link = shares one score with the row above).
+
+// ---- 正解表 type 2: the answer is a red circled number (①…) drawn in the choice column of each row,
+// 配点 printed in black to the right, "※" next to answers whose order does not matter. No number boxes.
+function redness(img) {
+  const { data, width: w, height: h } = img, m = new Uint8Array(w * h), v = new Uint8Array(w * h);
+  // scale to the paper's brightness so a dim photo works the same
+  const hist = new Uint32Array(256); let n = 0;
+  for (let i = 0; i < data.length; i += 16) { hist[Math.max(data[i], data[i + 1], data[i + 2])]++; n++; }
+  let acc = 0, p90 = 255; for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= n * 0.9) { p90 = k; break; } }
+  const f = Math.min(2.5, Math.max(0.8, 200 / Math.max(p90, 1)));
+  for (let i = 0, j = 0; j < m.length; i += 4, j++) {
+    const r = data[i], gb = Math.max(data[i + 1], data[i + 2]), d = (r - gb) * f;
+    if (d > 16 && gb * f < 175) { m[j] = 1; v[j] = Math.min(255, d * 5); }
+  }
+  return { m, v };
+}
+// pieces closer than gap px become one group
+function groupPieces(comps, gap) {
+  const gs = comps.map(c => ({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, area: c.area }));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
+      const a = gs[i], b = gs[j];
+      if (b.x0 <= a.x1 + gap && b.x1 >= a.x0 - gap && b.y0 <= a.y1 + gap && b.y1 >= a.y0 - gap) {
+        a.x0 = Math.min(a.x0, b.x0); a.y0 = Math.min(a.y0, b.y0); a.x1 = Math.max(a.x1, b.x1); a.y1 = Math.max(a.y1, b.y1); a.area += b.area;
+        gs.splice(j, 1); j--; changed = true;
+      }
+    }
+  }
+  for (const g of gs) { g.w = g.x1 - g.x0 + 1; g.h = g.y1 - g.y0 + 1; g.cx = (g.x0 + g.x1) / 2; g.cy = (g.y0 + g.y1) / 2; }
+  return gs;
+}
+// solve a 3x3 linear system (least squares normal equations)
+function solve3(A, B) {
+  const M = A.map((r, i) => [...r, B[i]]);
+  for (let c = 0; c < 3; c++) {
+    let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-9) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= 3; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return M.map((r, i) => r[3] / r[i]);
+}
+function readCircleKey(img) {
+  const { width: w, height: h } = img, S = Math.max(w, h);
+  const red = redness(img), rc = components(red.m, w, h);
+  const pieces = groupPieces(rc.comps.filter(c => c.area > 4), Math.max(2, Math.round(S / 800)));
+  let cands = pieces.filter(p => p.h > S * 0.008 && p.h < S * 0.045 && p.w / p.h > 0.55 && p.w / p.h < 1.25 && p.area / (p.w * p.h) < 0.65);
+  if (cands.length < 3) return { ok: false, error: 'circles' };
+  const mh = median(cands.map(c => c.h)), mw = median(cands.map(c => c.w));
+  const circles = cands.filter(c => Math.abs(c.h - mh) < mh * 0.25 && Math.abs(c.w - mw) < mw * 0.3);
+  const stars = pieces.filter(p => Math.max(p.w, p.h) < mh * 0.45 && p.area >= 6);
+  // blocks of the table: circles grouped by x (choices of one block sit within ~7 circle widths)
+  const byX = [...circles].sort((a, b) => a.cx - b.cx), blocks = [];
+  for (const c of byX) { const last = blocks[blocks.length - 1]; if (last && c.cx - last[last.length - 1].cx < mw * 8) last.push(c); else blocks.push([c]); }
+  const gK = keyGray(img), I = integral(gK, w, h), bin = binarize(gK, w, h, I, Math.round(S / 80), 0.8), bc = components(bin, w, h);
+  const gen = genericTemplates();
+  const glyphsSmall = bc.comps.filter(c => c.h > mh * 0.25 && c.h < mh * 0.8 && c.w < mw * 0.8);
+  // ※ marks are printed small, often in black or gray: small dark pieces that are not part of a circle
+  const binD = binarize(gK, w, h, I, Math.round(S / 80), 0.9), dc = components(binD, w, h);
+  const darkStars = dc.comps.filter(c => Math.max(c.w, c.h) > mh * 0.18 && Math.max(c.w, c.h) < mh * 0.5 && c.w / c.h > 0.6 && c.w / c.h < 1.6 && c.area >= 6);
+  // the digit inside each circle, read on a ring-free patch of the red channel
+  const inner = c => {
+    const pw = c.w + 8, ph = c.h + 8, ox = c.x0 - 4, oy = c.y0 - 4, G = new Uint8Array(pw * ph).fill(255);
+    const rx = c.w / 2, ry = c.h / 2;
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+      const X = ox + x, Y = oy + y; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      const dx = (X - c.cx) / rx, dy = (Y - c.cy) / ry;
+      if (dx * dx + dy * dy > 0.6 * 0.6) continue;
+      const v = red.v[Y * w + X]; G[y * pw + x] = 255 - v;
+      if (red.m[Y * w + X]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    }
+    if (x1 < 0) return null;
+    return classify(normGlyph(G, pw, ph, x0, y0, x1, y1), gen, '1234567890');
+  };
+  const rows = [], warnings = [];
+  let agree = 0;
+  const geo = blocks.map(bl => {
+    bl.sort((a, b) => a.cy - b.cy);
+    const pitch = rowPitch(bl.map(c => c.cy)) || mh * 2;
+    const items = bl.map(c => ({ c, r: inner(c) }));
+    return { bl, pitch, items };
+  });
+  // column spacing from the circles' x positions alone: differences between circles of one block are whole
+  // multiples of the spacing (the range excludes half and double spacings)
+  // also the tilt of the columns (photo not square to the page): x - t*y is a whole multiple of the spacing
+  const pairs = [];
+  for (const gg of geo) for (let i = 0; i < gg.bl.length; i++) for (let j = i + 1; j < gg.bl.length; j++)
+    pairs.push([gg.bl[j].cx - gg.bl[i].cx, gg.bl[j].cy - gg.bl[i].cy]);
+  let sGlobal = mw * 1.4, tGlobal = 0, bestSc = -1e9;
+  for (let t = -0.1; t <= 0.1001; t += 0.002) for (let sv = mw * 0.9; sv <= mw * 2.2; sv += mw * 0.01) {
+    let sc = 0;
+    for (const [dx, dy] of pairs) sc += Math.cos(2 * Math.PI * (dx - t * dy) / sv);
+    if (sc > bestSc) { bestSc = sc; sGlobal = sv; tGlobal = t; }
+  }
+  // rows per block: same for every block but the last
+  const idxOf = (g, c) => Math.round((c.cy - g.bl[0].cy) / g.pitch);
+  const R = Math.max(1, ...geo.slice(0, -1).map(g => idxOf(g, g.bl[g.bl.length - 1]) + 1));
+  geo.forEach((g, bi) => {
+    // where choice 1 sits: the offset most of the digits read inside the circles agree with
+    // a block with enough circles gets its own spacing and tilt (perspective makes them differ a little)
+    let sv = sGlobal, tB = tGlobal;
+    if (g.bl.length >= 6) {
+      let best = -1e9;
+      for (let t = tGlobal - 0.03; t <= tGlobal + 0.0301; t += 0.002) for (let s2 = sGlobal * 0.92; s2 <= sGlobal * 1.08; s2 += sGlobal * 0.005) {
+        let sc = 0;
+        for (let i = 0; i < g.bl.length; i++) for (let j = i + 1; j < g.bl.length; j++) sc += Math.cos(2 * Math.PI * ((g.bl[j].cx - g.bl[i].cx) - t * (g.bl[j].cy - g.bl[i].cy)) / s2);
+        if (sc > best) { best = sc; sv = s2; tB = t; }
+      }
+    }
+    const votes = [];
+    const ym0 = median(g.items.map(o => o.c.cy));
+    for (const o of g.items) if (o.r && o.r.sym) votes.push({ a: o.c.cx - tB * (o.c.cy - ym0) - sv * ((+o.r.sym || 10) - 1), wgt: 0.2 + Math.max(0, o.r.margin) });
+    // the printed column numbers (1 2 3 …) above the first row are the clearest guide
+    const top = g.bl[0], xs = g.items.map(o => o.c.cx - tB * (o.c.cy - ym0));
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    for (const c of glyphsSmall) {
+      if (c.cy < top.cy - g.pitch * 1.0 || c.cy > top.cy - g.pitch * 0.4) continue;
+      const xc = c.cx - tB * (c.cy - ym0); if (xc < maxX - sv * 9.5 || xc > minX + sv * 9.5) continue;
+      const rr = classify(normGlyph(gK, w, h, c.x0, c.y0, c.x1, c.y1), gen, '1234567890');
+      if (rr.sym) votes.push({ a: xc - sv * ((+rr.sym || 10) - 1), wgt: 1 + Math.max(0, rr.margin), head: true });
+    }
+    let fit = { s: sv, a: g.bl[0].cx }, bestV = -1;
+    for (const v of votes) {
+      if (v.a > minX + sv * 0.4 || v.a < maxX - sv * 9.4) continue; // every circle must land on a column 1…10
+      const sc = votes.reduce((t, u) => t + (Math.abs(u.a - v.a) < sv * 0.3 ? u.wgt : 0), 0);
+      if (sc > bestV) { bestV = sc; fit = { s: sv, a: median(votes.filter(u => Math.abs(u.a - v.a) < sv * 0.3).map(u => u.a)) }; }
+    }
+    // refine with a tilt term: x = a + s*(k-1) + t*(y - ym), k taken from the nearest column
+    const ym = ym0;
+    let t = tB;
+    for (let it = 0; it < 3; it++) {
+      const P = g.items.map(o => ({ x: o.c.cx, y: o.c.cy - ym, k: Math.round((o.c.cx - fit.a - t * (o.c.cy - ym)) / fit.s) + 1 }));
+      // least squares for a, s, t
+      let A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], B = [0, 0, 0];
+      for (const p of P) { const v = [1, p.k - 1, p.y]; for (let i = 0; i < 3; i++) { B[i] += v[i] * p.x; for (let j = 0; j < 3; j++) A[i][j] += v[i] * v[j]; } }
+      const ks = new Set(P.map(p => p.k));
+      if (ks.size < 2 || P.length < 4) break;
+      const sol = solve3(A, B); if (!sol) break;
+      if (!(sol[1] > sv * 0.9 && sol[1] < sv * 1.1)) break;
+      fit = { a: sol[0], s: sol[1] }; t = sol[2];
+    }
+    g.fit = fit;
+    for (const o of g.items) {
+      const pos = (o.c.cx - fit.a - t * (o.c.cy - ym)) / fit.s + 1, kPos = Math.round(pos), byPos = kPos === 10 ? '0' : String(kPos);
+      const read = o.r ? o.r.sym : null;
+      const ans = kPos >= 1 && kPos <= 10 ? byPos : read;
+      if (read === ans) agree++;
+      // sure when the circle sits on a column; the digit read inside only matters when it is clearly something else
+      let conf = 0.5 - Math.abs(pos - kPos);
+      if (read && read !== ans && o.r.margin > 0.15) conf = 0;
+      const near = st => st.cx > o.c.cx + o.c.w * 0.15 && st.cx < o.c.cx + o.c.w * 1.5 && st.cy < o.c.cy - o.c.h * 0.25 && st.cy > o.c.cy - o.c.h * 0.95;
+      const star = stars.some(near) || darkStars.some(near);
+      rows.push({ block: bi, idx: idxOf(g, o.c), no: bi * R + idxOf(g, o.c) + 1, ans, ansConf: conf < 0.2 ? 0 : conf, star,
+        y: o.c.cy, cx: o.c.cx, t, x6: fit.a + fit.s * 5 + t * (o.c.cy - ym), s: fit.s, pitch: g.pitch, circle: { x0: o.c.x0, y0: o.c.y0, x1: o.c.x1, y1: o.c.y1 } });
+    }
+  });
+  rows.sort((a, b) => a.no - b.no);
+  // 配点: black digits right of the choice columns, on the row's line
+  const glyphs = bc.comps.filter(c => c.h > mh * 0.3 && c.h < mh * 1.2 && c.w < mw * 1.2);
+  for (const r of rows) {
+    const near = glyphs.filter(c => Math.abs(c.cy - r.y) < r.pitch * 0.35 && c.cx > r.x6 + r.s * 0.6 && c.cx < r.x6 + r.s * 2.3);
+    if (!near.length) { r.pts = NaN; r.ptsConf = 0; continue; }
+    // one number: the glyphs close to the expected spot, read left to right
+    const tgt = r.x6 + r.s * 1.3; near.sort((a, b) => Math.abs(a.cx - tgt) - Math.abs(b.cx - tgt));
+    // a two-digit score: neighbours of the same height right next to it
+    const first = near[0], num = [first];
+    for (let grow = true; grow;) {
+      grow = false;
+      for (const c of near) {
+        if (num.includes(c) || Math.abs(c.h - first.h) > first.h * 0.3) continue;
+        if (Math.abs(c.cy - first.cy) < first.h * 0.25 && num.some(q => Math.max(q.x0 - c.x1, c.x0 - q.x1) < mw * 0.15)) { num.push(c); grow = true; }
+      }
+    }
+    num.sort((a, b) => a.cx - b.cx);
+    const rs = num.map(c => classify(normGlyph(gK, w, h, c.x0, c.y0, c.x1, c.y1), gen, '0123456789'));
+    r.pts = Number(rs.map(x => x.sym).join('')); r.ptsConf = Math.min(...rs.map(x => x.margin));
+    r.ptsBoxes = num.map(c => ({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1 }));
+  }
+  // 大問: a rule across the 小計 column between two rows ends a group; a new block continues the group
+  const lineAt = (xa, xb, y, band, tl) => {
+    let best = 0;
+    for (let yy = Math.round(y - band); yy <= y + band; yy++) {
+      if (yy < 0 || yy >= h) continue; let d = 0, n = 0;
+      for (let x = Math.round(xa); x <= xb; x++) { const Y = Math.round(yy - tl * (x - xa)); if (x < 0 || x >= w || Y < 0 || Y >= h) continue; n++; if (bin[Y * w + x]) d++; }
+      if (n) best = Math.max(best, d / n);
+    }
+    return best;
+  };
+  const gaps = [];
+  for (let i = 1; i < rows.length; i++) {
+    const p = rows[i - 1], r = rows[i];
+    if (p.block !== r.block || r.idx !== p.idx + 1) { gaps.push(null); continue; }
+    const xa = r.x6 + r.s * 3.6, xm = (p.cx + r.cx) / 2;
+    const lv = lineAt(xa, r.x6 + r.s * 4.4, (p.y + r.y) / 2 - r.t * (xa - xm), r.pitch * 0.2, r.t);
+    gaps.push(lv > 0.6);
+  }
+  const ends = gaps.filter(Boolean).length, inBlock = gaps.filter(x => x !== null).length;
+  const useLines = ends > 0 && ends < inBlock * 0.5;
+  if (!useLines) warnings.push('大問の区切りが読めませんでした。大問の欄で直してください');
+  let grp = 1;
+  rows.forEach((r, i) => { if (i > 0 && useLines && gaps[i - 1]) grp++; r.group = grp; });
+  // ※ = order does not matter: consecutive starred rows in one group form a set
+  rows.forEach((r, i) => { r.free = !!(r.star && i > 0 && rows[i - 1].star && rows[i - 1].group === r.group && rows[i - 1].no === r.no - 1); });
+  // numbers must run 1, 2, 3, … without holes
+  rows.forEach((r, i) => { if (r.no !== i + 1) warnings.push(`${i + 1}番あたりで番号がずれているかもしれません`); });
+  for (const r of rows) {
+    if (!r.ansConf) warnings.push(`${r.no}番の正解は、丸の位置がはっきりしません。確かめてください`);
+    if (!Number.isFinite(r.pts)) warnings.push(`${r.no}番の配点が読めませんでした`);
+  }
+  const out = rows.map(r => ({ no: r.no, col: r.block, y: r.y, box: null, ans: r.ans, ansConf: r.ansConf, pts: r.pts, ptsConf: r.ptsConf || 0,
+    group: r.group, free: r.free, ansBoxes: [r.circle], ptsBoxes: r.ptsBoxes || [] }));
+  return { ok: true, method: 'circle', rows: out, warnings: [...new Set(warnings)].slice(0, 8), numOk: agree };
+}
+
+// Try the number-box layout first, then the red-circle layout.
+function readKey(img, opts = {}) {
+  const a = readBoxKey(img, opts);
+  if (a.ok && a.numOk >= Math.max(3, a.rows.length * 0.5)) return a;
+  const b = readCircleKey(img);
+  if (!a.ok) return b;
+  if (b.ok && b.numOk > a.numOk) return b;
+  return a;
+}
+
+// Grade. keyRows: [{ans, pts, group, link, free}] in order.
+// link = shares one score with the row above (both must be right).
+// free = the answer order does not matter between this row and the row above (※ 順不同): each right answer scores.
 // marks: array, marks[i] = answer for row i (string or null). Returns totals per 大問 and per row.
 function gradeKey(keyRows, marks) {
-  const units = [];
-  keyRows.forEach((r, i) => {
-    if (r.link && units.length) units[units.length - 1].idx.push(i);
-    else units.push({ idx: [i], pts: Number(r.pts) || 0, group: r.group });
-  });
   const groups = {}, rows = keyRows.map(() => ({}));
   let total = 0, max = 0;
-  for (const u of units) {
-    const ok = u.idx.every(i => keyRows[i].ans != null && keyRows[i].ans !== '' && String(marks[i] ?? '') === String(keyRows[i].ans));
-    const G = groups[u.group] = groups[u.group] || { score: 0, max: 0 };
-    G.max += u.pts; max += u.pts;
-    if (ok) { G.score += u.pts; total += u.pts; }
-    for (const i of u.idx) rows[i] = { ok: String(marks[i] ?? '') === String(keyRows[i].ans ?? ''), unitOk: ok, pts: u.pts, shared: u.idx.length > 1 };
+  const same = (m, a) => a != null && a !== '' && m != null && String(m) === String(a);
+  const add = (group, pts, got) => { const G = groups[group] = groups[group] || { score: 0, max: 0 }; G.max += pts; max += pts; if (got) { G.score += pts; total += pts; } };
+  for (let i = 0; i < keyRows.length;) {
+    // order-free set: this row and the following rows marked free
+    let j = i + 1; while (j < keyRows.length && keyRows[j].free) j++;
+    if (j - i > 1) {
+      const left = keyRows.slice(i, j).map(r => String(r.ans ?? '')).filter(x => x !== '');
+      for (let k = i; k < j; k++) {
+        const m = marks[k] == null ? '' : String(marks[k]), at = m === '' ? -1 : left.indexOf(m);
+        if (at >= 0) left.splice(at, 1);
+        const pts = Number(keyRows[k].pts) || 0;
+        add(keyRows[k].group, pts, at >= 0);
+        rows[k] = { ok: at >= 0, unitOk: at >= 0, pts, free: true };
+      }
+      i = j; continue;
+    }
+    // shared score: this row and the following rows marked link
+    j = i + 1; while (j < keyRows.length && keyRows[j].link) j++;
+    const idx = []; for (let k = i; k < j; k++) idx.push(k);
+    const ok = idx.every(k => same(marks[k], keyRows[k].ans)), pts = Number(keyRows[i].pts) || 0;
+    add(keyRows[i].group, pts, ok);
+    for (const k of idx) rows[k] = { ok: same(marks[k], keyRows[k].ans), unitOk: ok, pts, shared: idx.length > 1 };
+    i = j;
   }
   return { total, max, groups, rows };
 }
 // readKey() result -> editable key rows
 function keyRowsFrom(res) {
   return res.rows.map((r, i) => ({ ans: r.ans || '', pts: Number.isFinite(r.pts) ? r.pts : '', group: r.group,
-    link: !!(r.share && i > 0 && res.rows[i - 1].share === r.share), check: !r.ans || r.ans.length > 1 || r.ansConf < 0.04 || !Number.isFinite(r.pts) || r.ptsConf < 0.04 }));
+    link: !!(r.share && i > 0 && res.rows[i - 1].share === r.share), free: !!r.free, check: !r.ans || r.ans.length > 1 || r.ansConf < 0.04 || !Number.isFinite(r.pts) || r.ptsConf < 0.04 }));
 }
 
-const api = { findNumberBoxes, dilate, readKey, gradeKey, keyRowsFrom, normGlyph, classify, genericTemplates, keyGray, NW, NH };
+const api = { findNumberBoxes, dilate, readKey, readBoxKey, readCircleKey, gradeKey, keyRowsFrom, normGlyph, classify, genericTemplates, keyGray, NW, NH };
 if (typeof module !== 'undefined') module.exports = api; else root.KEYOCR = api;
 })(this);

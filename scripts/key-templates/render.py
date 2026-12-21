@@ -5,7 +5,10 @@ from PIL import Image, ImageDraw, ImageFont
 fonts = ['/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
  '/usr/share/fonts/truetype/freefont/FreeSans.ttf','/usr/share/fonts/truetype/freefont/FreeSansBold.ttf','/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
  '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf','/usr/share/fonts/opentype/inter/Inter-Regular.otf','/usr/share/fonts/opentype/inter/Inter-SemiBold.otf',
- '/usr/share/fonts/opentype/inter/Inter-Bold.otf','/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf','/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc']
+ '/usr/share/fonts/opentype/inter/Inter-Bold.otf','/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf','/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+ # 明朝・セリフ体（配点などが明朝体で印刷された表のため）
+ '/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',
+ '/usr/share/fonts/truetype/freefont/FreeSerif.ttf','/usr/share/fonts/truetype/crosextra/Caladea-Regular.ttf']
 syms = '0123456789abcd'
 out = open(sys.argv[1], 'wb')
 n = 0

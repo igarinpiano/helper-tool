@@ -72,7 +72,7 @@ li{margin:4px 0}
 <div class="card">
 <h3>写真から読む</h3>
 <div class="row"><label class="btn pri">正解表を撮る・選ぶ<input type="file" accept="image/*" id="keyFile"></label></div>
-<p class="note">「正解・配点一覧」の表全体が入るように、真上から明るく撮ってください。解答番号が四角い枠に入っている表を読めます。赤ペンの書き込みは無視します。</p>
+<p class="note">正解表の表全体が入るように、真上から明るく撮ってください。解答番号が四角い枠に入っている表（赤ペンの書き込みは無視します）と、正解が赤い丸数字で書かれた表（※の順不同も読みます）を読めます。</p>
 <canvas id="keyCv" hidden></canvas>
 <div class="status" id="keySt"></div>
 <ul class="warns" id="keyWarn"></ul>
@@ -105,10 +105,10 @@ li{margin:4px 0}
 <div class="big" id="total">－<small></small></div>
 <div class="sub" id="subs"></div>
 <div class="tblwrap"><table>
-<thead><tr><th>番号</th><th>大問</th><th>正解</th><th>配点</th><th>上と<br>組</th><th>マーク</th><th>判定</th></tr></thead>
+<thead><tr><th>番号</th><th>大問</th><th>正解</th><th>配点</th><th>上と<br>組</th><th>順不同</th><th>マーク</th><th>判定</th></tr></thead>
 <tbody id="tb"></tbody>
 </table></div>
-<p class="legend">オレンジ枠は、読み取りが怪しいところ（正解表）か、マークが薄い・2つ以上あるところ（解答用紙）です。「上と組」に印をつけた行は、上の行と両方合って配点がもらえます（配点は上の行のもの）。どのマスも直すとすぐ採点し直します。</p>
+<p class="legend">オレンジ枠は、読み取りが怪しいところ（正解表）か、マークが薄い・2つ以上あるところ（解答用紙）です。「上と組」に印をつけた行は、上の行と両方合って配点がもらえます（配点は上の行のもの）。「順不同」に印をつけた行は、上の行と答えの順序を問いません（合っている答え1つごとに配点がもらえます）。どのマスも直すとすぐ採点し直します。</p>
 </div>
 </section>
 
@@ -116,6 +116,7 @@ li{margin:4px 0}
 <details>
 <summary>読み取りのしくみと注意</summary>
 <ul>
+<li>赤い丸数字の正解表は、丸がどの列にあるかで正解を決め、その右の配点の数字を読みます。※がついた続きの行は順不同にし、小計の欄の区切り線で大問を分けます。</li>
 <li>正解表は、解答番号の四角い枠を手がかりに行を見つけ、その右の列から正解と配点の数字を読みます。数字の形は、同じ写真の解答番号の数字と、いくつかの書体から学んだひな形と比べて決めます。</li>
 <li>小計の行があるところと、表の列が変わるところで大問を区切ります。配点が2行にまたがっているときは、その2行を組にします。</li>
 <li>ぼけた写真や、表が小さく写った写真は読み違えることがあります。必ず表と見比べてから保存してください。</li>
@@ -191,7 +192,7 @@ $('keyFile').addEventListener('change', async e => {
     const tot = maxTotal();
     status('keySt', `${key.length}問の正解と配点を読み取りました（合計${tot}点）。` + (nCheck ? `確かめてほしいところが${nCheck}か所あります。` : '') + '下の表と写真を見比べてください。');
     const warns = best.r.warnings.slice();
-    if (tot !== 100) warns.push(`配点の合計が${tot}点です。100点満点の表なら、どこかの配点を読み違えています。`);
+    if (tot % 50) warns.push(`配点の合計が${tot}点です。100点や200点満点の表なら、どこかの配点を読み違えています。`);
     $('keyWarn').innerHTML = warns.map(w => `<li>${esc(w)}</li>`).join('');
     drawKey(); saveCurrent(); render();
   } catch (err) { status('keySt', err.message || '読み取りに失敗しました', true); }
@@ -225,7 +226,7 @@ function refreshSaved(sel) {
   const all = savedAll(), names = Object.keys(all).sort((a, b) => (all[b].savedAt || 0) - (all[a].savedAt || 0));
   $('saved').innerHTML = names.length ? names.map(n => `<option${n === sel ? ' selected' : ''}>${esc(n)}</option>`).join('') : '<option value="">（まだありません）</option>';
 }
-function clean(rows) { return rows.map(r => ({ ans: r.ans, pts: r.pts, group: r.group, link: !!r.link })); }
+function clean(rows) { return rows.map(r => ({ ans: r.ans, pts: r.pts, group: r.group, link: !!r.link, free: !!r.free })); }
 $('save').addEventListener('click', () => {
   const n = $('keyName').value.trim();
   if (!key.length) { status('saveSt', '保存する正解表がありません', true); return; }
@@ -298,7 +299,7 @@ function drawSheet() {
 function render() {
   const n = Math.max(key.length, 0);
   const tb = $('tb');
-  if (!n) { tb.innerHTML = `<tr><td colspan="7" class="note">正解表を読み取るか、保存した正解表を読み込むと、ここで採点します。</td></tr>`; $('total').innerHTML = '－<small></small>'; $('subs').innerHTML = ''; return; }
+  if (!n) { tb.innerHTML = `<tr><td colspan="8" class="note">正解表を読み取るか、保存した正解表を読み込むと、ここで採点します。</td></tr>`; $('total').innerHTML = '－<small></small>'; $('subs').innerHTML = ''; return; }
   const mv = key.map((_, i) => marks[i] ? marks[i].value : null);
   const g = KEYOCR.gradeKey(key, mv);
   tb.innerHTML = key.map((k, i) => {
@@ -310,6 +311,7 @@ function render() {
 <td class="${k.check ? 'check' : ''}"><input data-i="${i}" data-f="ans" value="${esc(k.ans)}" maxlength="3" autocapitalize="off" aria-label="${i + 1}番の正解"></td>
 <td class="${k.check ? 'check' : ''}"><input type="number" class="w2" data-i="${i}" data-f="pts" value="${k.link ? '' : esc(k.pts)}" ${k.link ? 'disabled placeholder="組"' : ''} min="0" aria-label="${i + 1}番の配点"></td>
 <td><input type="checkbox" class="chk" data-i="${i}" data-f="link" ${k.link ? 'checked' : ''} ${i === 0 ? 'disabled' : ''} aria-label="${i + 1}番を上の行と組にする"></td>
+<td><input type="checkbox" class="chk" data-i="${i}" data-f="free" ${k.free ? 'checked' : ''} ${i === 0 ? 'disabled' : ''} aria-label="${i + 1}番と上の行の答えは順序を問わない"></td>
 <td><input data-i="${i}" data-f="mark" value="${esc(m.value || '')}" maxlength="3" autocapitalize="off" class="${m.flag ? 'flag' : ''}" aria-label="${i + 1}番のマーク${m.flag ? ' ' + FLAG[m.flag] : ''}" title="${m.flag ? FLAG[m.flag] : ''}"></td>
 <td>${mark}</td></tr>`;
   }).join('');
@@ -319,7 +321,8 @@ function render() {
 $('tb').addEventListener('change', e => {
   const t = e.target, i = +t.dataset.i, f = t.dataset.f; if (!f) return;
   if (f === 'mark') { marks[i] = marks[i] || { value: null, flag: '' }; marks[i].value = t.value.trim().toLowerCase() || null; marks[i].flag = ''; }
-  else if (f === 'link') key[i].link = t.checked;
+  else if (f === 'link') { key[i].link = t.checked; if (t.checked) key[i].free = false; }
+  else if (f === 'free') { key[i].free = t.checked; if (t.checked) key[i].link = false; }
   else if (f === 'ans') { key[i].ans = t.value.trim().toLowerCase(); key[i].check = false; }
   else if (f === 'pts') { key[i].pts = t.value === '' ? '' : Number(t.value); key[i].check = false; }
   else if (f === 'group') key[i].group = Math.max(1, Number(t.value) || 1);

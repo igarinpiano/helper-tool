@@ -181,3 +181,18 @@ test('国語: 解答番号が説明にあるフォーム、丸数字つきの選
   const e = entries(runShortcut(items, 'OMRK 14' + '-------' + '36'));
   assert.deepEqual(e, { 6000001: '① 選択肢の本文1', 6000002: '④ 選択肢の本文4', 6000010: '③ 選択肢の本文3', 6000011: '⑥ 選択肢の本文6' });
 });
+
+test('採点: 順不同（※）の行は、合っている答え1つごとに配点がもらえる', () => {
+  const { KEYOCR } = loadGrading();
+  const key = [
+    { ans: '3', pts: 3, group: 1 }, { ans: '4', pts: 3, group: 1, free: true },
+    { ans: '2', pts: 4, group: 2 }, { ans: '6', pts: 4, group: 2, free: true },
+    { ans: '1', pts: 5, group: 2 },
+  ];
+  const r = KEYOCR.gradeKey(key, ['4', '3', '3', '6', '1']); // 逆の順でも両方正解、片方だけなら片方の点
+  assert.equal(r.total, 3 + 3 + 4 + 5);
+  assert.equal(r.max, 19);
+  assert.deepEqual([...r.rows.map(x => x.ok)], [true, true, false, true, true]);
+  // 同じ答えを2回塗っても1回分
+  assert.equal(KEYOCR.gradeKey(key, ['3', '3', null, null, null]).total, 3);
+});

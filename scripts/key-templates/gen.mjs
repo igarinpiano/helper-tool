@@ -21,6 +21,6 @@ for (let p = 0; p < buf.length;) {
   const ng = K.normGlyph(g, w, h, x0, y0, x1, y1);
   tpl.push([sym, +ng.ar.toFixed(3), Array.from(ng.v, v => Math.round(v * 15).toString(16)).join('')]);
 }
-const src = '// scripts/key-templates で作ったファイルです。手で直さないでください。\n// 正解表の数字（0〜9, a〜d）のひな形: いくつかのゴシック体・サンセリフ体から作った 20x28 の濃さ。\n(function(root){var T={nw:20,nh:28,tpl:' + JSON.stringify(tpl) + '};if(typeof module!=="undefined")module.exports=T;else root.KEY_TPL=T;})(this);\n';
+const src = '// scripts/key-templates で作ったファイルです。手で直さないでください。\n// 正解表の数字（0〜9, a〜d）のひな形: いくつかのゴシック体・サンセリフ体・明朝体から作った 20x28 の濃さ。\n(function(root){var T={nw:20,nh:28,tpl:' + JSON.stringify(tpl) + '};if(typeof module!=="undefined")module.exports=T;else root.KEY_TPL=T;})(this);\n';
 fs.writeFileSync(path.join(root, 'marksheet-reader/keytpl.js'), src);
 console.log(tpl.length, 'templates', src.length, 'bytes');
