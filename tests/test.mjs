@@ -105,3 +105,115 @@ test('一覧ページに全部のツールが載り、コピーするコード�
   }
   assert.equal(codes['marksheet-reader'], built('marksheet-reader/bookmarklet.txt').trim());
 });
+
+// ---- 自動採点（正解表の読み取りと採点） ----
+function loadGrading() {
+  const ctx = {};
+  vm.createContext(ctx);
+  for (const f of ['omr.js', 'keytpl.js', 'key.js']) vm.runInContext(fs.readFileSync(path.join(root, 'marksheet-reader', f), 'utf8'), ctx);
+  return ctx;
+}
+
+test('採点: 大問ごとの小計と合計、2行で1つの配点、正解が0の行', () => {
+  const { KEYOCR } = loadGrading();
+  const key = [
+    { ans: '6', pts: 3, group: 1 }, { ans: '1', pts: 4, group: 1 },
+    { ans: '2', pts: 4, group: 2 }, { ans: '1', pts: 4, group: 2 }, { ans: '0', pts: 4, group: 2, link: true },
+  ];
+  const r = KEYOCR.gradeKey(key, ['6', '2', '2', '1', '0']);
+  assert.equal(r.max, 15); // 組の2行は配点1つ分
+  assert.equal(r.total, 3 + 4 + 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.groups)), { 1: { score: 3, max: 7 }, 2: { score: 8, max: 8 } });
+  // 組の片方だけ合っていても点はない
+  const r2 = KEYOCR.gradeKey(key, ['6', '1', '2', '1', '5']);
+  assert.equal(r2.total, 3 + 4 + 4);
+  assert.equal(r2.rows[3].ok, true);
+  assert.equal(r2.rows[3].unitOk, false);
+  // マークがない行は×
+  assert.equal(KEYOCR.gradeKey(key, []).total, 0);
+});
+
+test('採点: 読み取り結果から編集できる正解表を作る', () => {
+  const { KEYOCR } = loadGrading();
+  const res = { rows: [
+    { ans: '1', pts: 3, group: 1, ansConf: 0.5, ptsConf: 0.5 },
+    { ans: '1', pts: 4, group: 2, share: 1, ansConf: 0.5, ptsConf: 0.5 },
+    { ans: '0', pts: 4, group: 2, share: 1, ansConf: 0.01, ptsConf: 0.5 },
+    { ans: null, pts: NaN, group: 2, ansConf: 0, ptsConf: 0 },
+  ] };
+  const rows = KEYOCR.keyRowsFrom(res);
+  assert.deepEqual([...rows.map(r => r.link)], [false, false, true, false]);
+  assert.deepEqual([...rows.map(r => r.check)], [false, false, true, true]);
+  assert.equal(rows[3].ans, '');
+  assert.equal(rows[3].pts, '');
+});
+
+test('採点: 数字のひな形が全部そろっていて、ラーンズの用紙の読み取りが使える', () => {
+  const ctx = loadGrading();
+  const syms = new Set(ctx.KEY_TPL.tpl.map(t => t[0]));
+  assert.equal([...syms].sort().join(''), '0123456789abcd');
+  for (const t of ctx.KEY_TPL.tpl) assert.equal(t[2].length, ctx.KEY_TPL.nw * ctx.KEY_TPL.nh);
+  assert.equal(typeof ctx.OMR.analyzeLearns, 'function');
+  assert.equal(ctx.OMR.LSYMS.join(''), '1234567890ab');
+  // 何も写っていない画像では、見つからなかったと返す（例外にしない）
+  const blank = { width: 200, height: 150, data: new Uint8ClampedArray(200 * 150 * 4).fill(255) };
+  assert.equal(ctx.KEYOCR.readKey(blank).ok, false);
+  assert.equal(ctx.OMR.analyzeLearns(blank).ok, false);
+});
+
+test('自動採点のページに読み取りのコードが入り、一覧ページからリンクされる', () => {
+  const html = built('marksheet-reader/grade.html');
+  assert.ok(!/__(OMR|KEYTPL|KEY)__/.test(html));
+  assert.ok(html.includes('analyzeLearns') && html.includes('readKey') && html.includes('KEY_TPL'));
+  assert.ok(built('index.html').includes('href="marksheet-reader/grade.html"'));
+});
+
+// 国語（決戦国語完答40 などの形）: 「解答番号N」が設問の説明にあり、選択肢は「① 本文…」、2つ選ぶ問題は表（グリッド）の行
+test('国語: 解答番号が説明にあるフォーム、丸数字つきの選択肢、2つ選ぶ表の行に入れる', () => {
+  const circ = ['①', '②', '③', '④', '⑤', '⑥'];
+  const choice = n => Array.from({ length: n }, (_, j) => [`${circ[j]} 選択肢の本文${j + 1}`, null, null, null, 0]);
+  const items = [
+    [5000, '論理的', null, 8],
+    [5001, '問１（ア）ケンゼン', '解答番号１', 2, [[6000001, choice(4), 0]]],
+    [5002, '問２ 傍線部Ａについて', '解答番号２', 2, [[6000002, choice(5), 0]]],
+    [5010, '問６ 二つ選べ', '解答番号10・11', 7, [[6000010, choice(6).map(c => [c[0]]), 0, ['解答番号10']], [6000011, choice(6).map(c => [c[0]]), 0, ['解答番号11']]]],
+  ];
+  const e = entries(runShortcut(items, 'OMRK 14' + '-------' + '36'));
+  assert.deepEqual(e, { 6000001: '① 選択肢の本文1', 6000002: '④ 選択肢の本文4', 6000010: '③ 選択肢の本文3', 6000011: '⑥ 選択肢の本文6' });
+});
+
+test('採点: 順不同（※）の行は、合っている答え1つごとに配点がもらえる', () => {
+  const { KEYOCR } = loadGrading();
+  const key = [
+    { ans: '3', pts: 3, group: 1 }, { ans: '4', pts: 3, group: 1, free: true },
+    { ans: '2', pts: 4, group: 2 }, { ans: '6', pts: 4, group: 2, free: true },
+    { ans: '1', pts: 5, group: 2 },
+  ];
+  const r = KEYOCR.gradeKey(key, ['4', '3', '3', '6', '1']); // 逆の順でも両方正解、片方だけなら片方の点
+  assert.equal(r.total, 3 + 3 + 4 + 5);
+  assert.equal(r.max, 19);
+  assert.deepEqual([...r.rows.map(x => x.ok)], [true, true, false, true, true]);
+  // 同じ答えを2回塗っても1回分
+  assert.equal(KEYOCR.gradeKey(key, ['3', '3', null, null, null]).total, 3);
+});
+
+test('国語: 選択肢の文が長くURLが長すぎるときは、ページの選択肢を直接選ぶ', () => {
+  const long = j => `${'①②③④⑤⑥'[j]} ` + 'とても長い選択肢の本文です。'.repeat(12);
+  const opts = n => Array.from({ length: n }, (_, j) => [long(j), null, null, null, 0]);
+  const items = [];
+  for (let k = 1; k <= 9; k++) items.push([7000 + k, `問${k}`, `解答番号${k}`, 2, [[8000000 + k, opts(5), 0]]]);
+  items.push([7010, '問10 二つ選べ', '解答番号10・11', 7, [[8000010, opts(6).map(c => [c[0]]), 0, ['解答番号10']], [8000011, opts(6).map(c => [c[0]]), 0, ['解答番号11']]]]);
+  // ページの選択肢（Googleフォームの形をまねた最小限のもの）
+  const clicked = [];
+  const radio = (v, al) => ({ getAttribute: k => (k === 'data-value' ? v : k === 'aria-label' ? al : k === 'aria-checked' ? 'false' : null), click() { clicked.push(v.slice(0, 1)); } });
+  const group = n => ({ querySelectorAll: q => (q === '[role=radio]' ? Array.from({ length: n }, (_, j) => radio(long(j), long(j))) : []) });
+  const itemEl = (params, groups) => ({ getAttribute: () => params, querySelector: () => null, querySelectorAll: q => (q === '[role=radiogroup]' ? groups : []) });
+  const els = items.map(q => itemEl(JSON.stringify([q[0], q[1], null, q[3], q[4].map(r => [r[0], null])]), q[3] === 7 ? [group(6), group(6)] : [group(5)]));
+  const code = built('marksheet-reader/shortcut.js').replace('★ここをClipboardに置き換え★', 'OMRK 13245123435');
+  const doc = { querySelectorAll: q => (q === '[data-params]' ? els : []), createElement: () => ({ setAttribute() {}, set textContent(t) { this.t = t; } }), body: { appendChild(d) { doc.banner = d.t; } } };
+  let result = 'unset';
+  new Function('window', 'document', 'location', 'completion', code)({ FB_PUBLIC_LOAD_DATA_: [null, [null, items]] }, doc, location, r => { result = r; });
+  assert.equal(result, '', doc.banner);
+  assert.equal(clicked.join(''), '①③②④⑤①②③④③⑤', doc.banner);
+  assert.match(doc.banner, /11個の解答欄を選びました/);
+});

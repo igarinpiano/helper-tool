@@ -6,9 +6,10 @@
       "id": "marksheet-reader",
       "kind": "page",
       "name": "マークシート読み取り",
-      "description": "鉛筆で塗ったマークシート（情報Ⅰ・国語）の写真から答えを読み取り、ショートカットかブックマークレットでGoogleフォームに入れます。写真は端末の中だけで処理し、フォームは自動で送信しません。",
+      "description": "鉛筆で塗ったマークシート（情報Ⅰ・国語）の写真から答えを読み取り、ショートカットかブックマークレットでGoogleフォームに入れます。国語は赤い枠の用紙と尚文出版の用紙を読めます。「自動採点」では、正解・配点一覧の写真から正解と配点を読み取り、解答用紙を採点します。写真は端末の中だけで処理し、フォームは自動で送信しません。",
       "page": "marksheet-reader/",
-      "shortcut": "https://www.icloud.com/shortcuts/cc785870ce7d42c88cca3574994af4fc"
+      "grade": "marksheet-reader/grade.html",
+      "shortcut": "https://www.icloud.com/shortcuts/d199cb5e17764294bcf678b90000278e"
     },
     {
       "id": "loilonotehelper",
