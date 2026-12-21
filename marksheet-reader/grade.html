@@ -64,7 +64,7 @@ li{margin:4px 0}
 <main>
 <p class="note"><a href="../">← ツール一覧</a>　<a href="./">マークシート読み取り（フォーム入力）</a></p>
 <h1>マークシート自動採点</h1>
-<p class="lead">正解・配点一覧の写真から正解と配点を読み取り、ラーンズの解答用紙の写真と照らして採点します。読み取った正解表は直してから回ごとに保存できます。写真はこの端末の中だけで処理し、どこにも送りません。</p>
+<p class="lead">正解・配点一覧の写真から正解と配点を読み取り、解答用紙の写真と照らして採点します。読み取った正解表は直してから回ごとに保存できます。写真はこの端末の中だけで処理し、どこにも送りません。</p>
 
 <section>
 <h2><b>1</b>正解表</h2>
@@ -93,7 +93,7 @@ li{margin:4px 0}
 <h2><b>2</b>解答用紙</h2>
 <div class="card">
 <div class="row"><label class="btn pri">解答用紙を撮る・選ぶ<input type="file" accept="image/*" id="sheetFile"></label></div>
-<p class="note">ラーンズの解答用紙です。解答欄の2つの表が4つの角まで入るように撮ってください。横向き・縦向きのどちらでも読めます。</p>
+<p class="note">ラーンズの解答用紙（1〜9, 0, a, b）、尚文出版の国語解答用紙（1〜9, 0）、赤い枠の国語解答用紙（1〜9）を読めます。解答欄の外枠が4つの角まで入るように撮ってください。横向き・縦向きのどちらでも読めます。</p>
 <canvas id="sheetCv" hidden></canvas>
 <div class="status" id="sheetSt"></div>
 </div>
@@ -137,7 +137,6 @@ __KEY__
 </script>
 <script>
 {
-const SYMS = OMR.LSYMS; // 1-9, 0, a, b
 const FLAG = { multi: '2つ以上', weak: '薄め', faint: '薄い跡' };
 const LS = 'grade-keys-v1', CUR = 'grade-current-v1';
 let key = [];          // [{ans, pts, group, link, check}]
@@ -259,8 +258,8 @@ $('sheetFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   status('sheetSt', '読み取り中…'); await tick();
   try {
-    const im = await loadImage(f), shot = toCanvas(im, 1600), r = OMR.analyzeLearns(shot.data);
-    if (!r.ok) { sheetShot = null; $('sheetCv').hidden = true; status('sheetSt', '解答欄の2つの表が見つかりませんでした。表の4つの角まで入るように撮り直してください。', true); return; }
+    const im = await loadImage(f), shot = toCanvas(im, 1600), r = readSheet(shot.data);
+    if (!r.ok) { sheetShot = null; $('sheetCv').hidden = true; status('sheetSt', '解答欄が見つかりませんでした。解答欄の外枠の4つの角まで入るように撮り直してください。', true); return; }
     sheetShot = { shot, r };
     marks = r.blocks.flatMap(b => b.answers).map(a => ({ value: a.value, flag: a.flag }));
     drawSheet();
@@ -270,6 +269,13 @@ $('sheetFile').addEventListener('change', async e => {
     render();
   } catch (err) { status('sheetSt', err.message || '読み取りに失敗しました', true); }
 });
+// ラーンズ（2つの表・1〜0,a,b）、尚文出版の国語（1つの大きな表・1〜0）、赤い枠の国語（4つの表・1〜9）の順に試す
+function readSheet(data) {
+  const tries = [() => OMR.analyzeLearns(data), () => OMR.analyzeShobun(data), () => OMR.analyzeKokugo(data)];
+  let best = null;
+  for (const t of tries) { const r = t(); if (r.ok && (!best || r.fit > best.fit)) best = r; if (best && best.fit > 0.6) break; }
+  return best || { ok: false };
+}
 function drawSheet() {
   const cv = $('sheetCv'); if (!sheetShot) { cv.hidden = true; return; }
   const { canvas } = sheetShot.shot, r = sheetShot.r;

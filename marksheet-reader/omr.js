@@ -454,6 +454,55 @@ function analyzeLearns(img) {
   const blocks = bestFit.blocks.map(o => ({ o, d: centre([o.TL, o.TR, o.BL, o.BR])[0] * right[0] + centre([o.TL, o.TR, o.BL, o.BR])[1] * right[1] })).sort((a, b) => a.d - b.d).map(x => x.o);
   return { ok: true, blocks: readCorners(g, w, h, blocks, LGEO, LSYMS), fit: bestFit.fit };
 }
-const api = { analyzeLearns, LGEO, LSYMS, analyze, analyzeCorners, findSquares: img => { const { width: w, height: h } = img, g = gray(img), I = integral(g, w, h); return squares(binarize(g, w, h, I, Math.round(Math.max(w, h) / 60), 0.62), w, h); }, KANA, SYMS, GEO, KGEO, KSYMS, analyzeKokugo, kokugoFromOuter, findTables, homography, gray, readBlock, decide, _internal: { integral, binarize, components } };
+
+// ---- 尚文出版 国語 sheet: one ruled grid (brown print), 4 tables side by side, 13 rows x 10 bubbles (1-9, 0) ----
+// Grid coordinates: (0,0)=outer frame top-left, (1,1)=bottom-right (header rows included).
+const SGEO = { u0: 0.2, u1: 0.93, v0: 0.11, v1: 0.9625, cols: 10, rows: 13, bubbleH: 0.35 };
+const SSYMS = '1234567890'.split('');
+const STAB = [[0.004, 0.249], [0.249, 0.4936], [0.4936, 0.7436], [0.7436, 0.998]];
+const SSEP = 0.135; // rule between the number column and the bubbles, inside each table
+function blue(img) {
+  const { data, width: w, height: h } = img, g = new Uint8Array(w * h);
+  for (let i = 2, j = 0; j < g.length; i += 4, j++) g[j] = data[i];
+  return g;
+}
+function shobunBlocks(H) { return STAB.map(([a, b]) => ({ TL: H(a, 0), TR: H(b, 0), BL: H(a, 1), BR: H(b, 1) })); }
+function analyzeShobun(img) {
+  const { width: w, height: h } = img, B = blue(img), S = Math.max(w, h);
+  let best = null, found = 0;
+  for (const k of [0.85, 0.92]) {
+    const I = integral(B, w, h), b = dilate(binarize(B, w, h, I, Math.round(S / 80), k), w, h);
+    const { lab, comps } = components(b, w, h);
+    for (const c of comps) {
+      if (Math.max(c.w, c.h) < S * 0.4) continue;
+      const ring = compCorners(lab, c.id, c, w);
+      const sides = [0, 1, 2, 3].map(i => dist(ring[i], ring[(i + 1) % 4]));
+      const a = (sides[0] + sides[2]) / 2, bb = (sides[1] + sides[3]) / 2, L = Math.max(a, bb), Sh = Math.min(a, bb);
+      if (L / Sh < 1.2 || L / Sh > 1.6) continue;
+      found++;
+      // long axis = the sheet's "right"; try both perpendiculars as "up"
+      const longFirst = a > bb;
+      const p = longFirst ? [ring[1][0] - ring[0][0], ring[1][1] - ring[0][1]] : [ring[2][0] - ring[1][0], ring[2][1] - ring[1][1]];
+      const n = Math.hypot(p[0], p[1]), ax = [p[0] / n, p[1] / n];
+      for (const sgn of [1, -1]) {
+        const up = [-ax[1] * sgn, ax[0] * sgn];
+        const o = orderCorners(ring, up); if (!o) continue;
+        const blocks = shobunBlocks(homography(o.TL, o.TR, o.BL, o.BR));
+        const fit = blocks.reduce((s, c2) => s + ruleScore(B, w, h, homography(c2.TL, c2.TR, c2.BL, c2.BR), SSEP), 0) / 4;
+        if (!best || fit > best.fit) best = { fit, o, blocks };
+      }
+    }
+    if (best && best.fit > 0.5) break;
+  }
+  if (!best || best.fit < 0.3) return { ok: false, error: 'grid', found };
+  const g = gray(img);
+  return { ok: true, outer: best.o, blocks: readCorners(g, w, h, best.blocks, SGEO, SSYMS), fit: best.fit };
+}
+// Manual: outer corners of the answer grid (TL, TR, BL, BR).
+function shobunFromOuter(img, o) {
+  const { width: w, height: h } = img;
+  return { ok: true, outer: o, blocks: readCorners(gray(img), w, h, shobunBlocks(homography(o.TL, o.TR, o.BL, o.BR)), SGEO, SSYMS) };
+}
+const api = { analyzeShobun, shobunFromOuter, SGEO, SSYMS, analyzeLearns, LGEO, LSYMS, analyze, analyzeCorners, findSquares: img => { const { width: w, height: h } = img, g = gray(img), I = integral(g, w, h); return squares(binarize(g, w, h, I, Math.round(Math.max(w, h) / 60), 0.62), w, h); }, KANA, SYMS, GEO, KGEO, KSYMS, analyzeKokugo, kokugoFromOuter, findTables, homography, gray, readBlock, decide, _internal: { integral, binarize, components } };
 if (typeof module !== 'undefined') module.exports = api; else root.OMR = api;
 })(this);

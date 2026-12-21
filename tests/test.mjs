@@ -167,3 +167,17 @@ test('自動採点のページに読み取りのコードが入り、一覧ペ�
   assert.ok(html.includes('analyzeLearns') && html.includes('readKey') && html.includes('KEY_TPL'));
   assert.ok(built('index.html').includes('href="marksheet-reader/grade.html"'));
 });
+
+// 国語（決戦国語完答40 などの形）: 「解答番号N」が設問の説明にあり、選択肢は「① 本文…」、2つ選ぶ問題は表（グリッド）の行
+test('国語: 解答番号が説明にあるフォーム、丸数字つきの選択肢、2つ選ぶ表の行に入れる', () => {
+  const circ = ['①', '②', '③', '④', '⑤', '⑥'];
+  const choice = n => Array.from({ length: n }, (_, j) => [`${circ[j]} 選択肢の本文${j + 1}`, null, null, null, 0]);
+  const items = [
+    [5000, '論理的', null, 8],
+    [5001, '問１（ア）ケンゼン', '解答番号１', 2, [[6000001, choice(4), 0]]],
+    [5002, '問２ 傍線部Ａについて', '解答番号２', 2, [[6000002, choice(5), 0]]],
+    [5010, '問６ 二つ選べ', '解答番号10・11', 7, [[6000010, choice(6).map(c => [c[0]]), 0, ['解答番号10']], [6000011, choice(6).map(c => [c[0]]), 0, ['解答番号11']]]],
+  ];
+  const e = entries(runShortcut(items, 'OMRK 14' + '-------' + '36'));
+  assert.deepEqual(e, { 6000001: '① 選択肢の本文1', 6000002: '④ 選択肢の本文4', 6000010: '③ 選択肢の本文3', 6000011: '⑥ 選択肢の本文6' });
+});

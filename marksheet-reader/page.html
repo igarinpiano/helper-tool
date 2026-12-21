@@ -70,7 +70,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 <main>
 <p class="note"><a href="../">← ツール一覧</a></p>
 <h1>マークシート読み取り</h1>
-<p class="lead">情報Ⅰと国語の解答用紙を撮ると、塗った答えを読み取ります。確かめてコピーしたら、Safariで開いたGoogleフォームでショートカットかブックマークレットを使うだけで、解答欄が埋まります。写真はこの端末の中だけで処理し、どこにも送りません。</p>
+<p class="lead">情報Ⅰと国語（赤い枠の用紙と、尚文出版の用紙）の解答用紙を撮ると、塗った答えを読み取ります。確かめてコピーしたら、Safariで開いたGoogleフォームでショートカットかブックマークレットを使うだけで、解答欄が埋まります。写真はこの端末の中だけで処理し、どこにも送りません。</p>
 <div class="seg" id="seg"><button type="button" data-s="info" aria-pressed="true">情報Ⅰ</button><button type="button" data-s="koku" aria-pressed="false">国語</button></div>
 
 <section>
@@ -95,7 +95,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 <li><b>ショートカットの場合:</b> 共有ボタンから「Autofill Mark Sheet」を選びます。貼り付けは要りません。<br><b>ブックマークの場合:</b> ブックマークから「マーク入力」をタップし、出てきた欄に貼り付けてOKを押します。</li>
 <li>答えが入った状態でフォームが開き直るので、中身を確かめて、名前などを入れてから自分で送信します。</li>
 </ol>
-<p class="note">どちらも送信はしません。フォームの設問名から欄を探すので、回が変わっても同じように使えます。情報Ⅰは「第1問　解答記号アイ」のような名前で探し、「アイ」のような完答の欄には2つの数字を続けて入れます。国語は「解答番号12」のような名前で探し、選択肢の中から同じ数字を選びます。</p>
+<p class="note">どちらも送信はしません。フォームの設問名から欄を探すので、回が変わっても同じように使えます。情報Ⅰは「第1問　解答記号アイ」のような名前で探し、「アイ」のような完答の欄には2つの数字を続けて入れます。国語は設問名か説明にある「解答番号12」で探し、選択肢の中から同じ数字（①のような丸数字で始まる選択肢も）を選びます。2つ選ぶ問題が表の形になっているフォームにも入れます。</p>
 </div>
 </section>
 
@@ -159,8 +159,8 @@ const SUBJ = {
   info: { sides: [{ name: '第1面', label: '第1問・第2問' }, { name: '第2面', label: '第3問・第4問' }], syms: SYMS,
     note: 'シート全体が入るように、横向きで真上から撮ると確実です。各ブロックの四隅にある黒い四角が4つとも写っていれば、少し斜めでも読めます。赤ペンの書き込みは無視します。',
     order: ['左ブロックの左上', '左ブロックの右上', '左ブロックの左下', '左ブロックの右下', '右ブロックの左上', '右ブロックの右上', '右ブロックの左下', '右ブロックの右下'].map(t => `写真の${t}の黒い四角`) },
-  koku: { sides: [{ name: '解答用紙', label: '解答番号1〜52' }], syms: OMR.KSYMS,
-    note: '解答欄の4つの表がすべて入るように、横向きで真上から撮ると確実です。表の赤い枠から位置を合わせるので、枠の四隅が切れないようにしてください。赤ペンの書き込みは無視します。',
+  koku: { sides: [{ name: '解答用紙', label: '解答番号1〜52' }], syms: '1234567890'.split(''),
+    note: '解答欄の4つの表がすべて入るように、横向きで真上から撮ると確実です。表の外枠から位置を合わせるので、枠の四隅が切れないようにしてください。赤い枠の用紙と、尚文出版の茶色い枠の用紙（1〜9と0）を読めます。赤ペンの書き込みは無視します。',
     order: ['1列目の表（解答番号1）の左上の角', '4列目の表（解答番号40）の右上の角', '1列目の表の左下の角', '4列目の表の右下の角'] }
 };
 const states = { info: { p: {}, sides: [{}, {}] }, koku: { p: {}, sides: [{}] } };
@@ -211,13 +211,27 @@ async function onFile(i, file) {
     const im = await loadImage(file), { canvas, data } = toImageData(im);
     const side = st.sides[i] = { canvas, data, taps: [] };
     await new Promise(r => setTimeout(r, 20));
-    const r = sj === 'koku' ? OMR.analyzeKokugo(data) : OMR.analyze(data);
+    const r = sj === 'koku' ? readKoku(data) : OMR.analyze(data);
     side.squares = sj === 'koku' ? [] : (r.squares || OMR.findSquares(data));
     if (st !== state) { side.result = r.ok ? r : null; if (r.ok) applyTo(st, sj, i, r); return; }
     document.querySelector(`.manBtn[data-i="${i}"]`).hidden = false;
     if (!r.ok) { side.result = null; draw(i); setStatus(i, sj === 'koku' ? '解答欄の4つの表が見つかりませんでした。撮り直すか、「角を手で合わせる」で合わせてください。' : '四隅の黒い四角が見つかりませんでした。撮り直すか、「角を手で合わせる」で合わせてください。', true); return; }
     apply(i, r);
   } catch (e) { setStatus(i, e.message || '読み取りに失敗しました', true); }
+}
+// 国語: 赤い枠の用紙（9択）と尚文出版の用紙（10択・1つの大きな表）のどちらか読めた方を使う
+function readKoku(data) {
+  const a = OMR.analyzeKokugo(data);
+  if (a.ok && a.fit > 0.5) return a;
+  const b = OMR.analyzeShobun(data);
+  if (b.ok && (!a.ok || b.fit > a.fit)) return b;
+  return a.ok ? a : b;
+}
+function kokuFromOuter(data, o) {
+  const a = OMR.kokugoFromOuter(data, o), b = OMR.shobunFromOuter(data, o);
+  // 印がはっきり読めた数の多い方
+  const clear = r => r.blocks.flatMap(x => x.answers).filter(x => x.value && !x.flag).length;
+  return clear(b) > clear(a) ? b : a;
 }
 function applyTo(st, sj, i, r) {
   st.sides[i].result = r;
@@ -318,7 +332,7 @@ slots.addEventListener('click', e => {
   s.manual = false; document.getElementById('man' + i).classList.remove('on');
   const t = s.taps, mk = o => ({ TL: t[o], TR: t[o + 1], BL: t[o + 2], BR: t[o + 3] });
   s.taps = [];
-  apply(i, subj === 'koku' ? OMR.kokugoFromOuter(s.data, mk(0)) : OMR.analyzeCorners(s.data, [mk(0), mk(4)]));
+  apply(i, subj === 'koku' ? kokuFromOuter(s.data, mk(0)) : OMR.analyzeCorners(s.data, [mk(0), mk(4)]));
 });
 
 async function copyText(text, msgEl, ta) {
