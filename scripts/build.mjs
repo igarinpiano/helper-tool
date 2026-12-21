@@ -29,6 +29,11 @@ function buildMarksheet(shortcutUrl) {
   html = html.replace('__OMR__', () => omr).replace('__BM__', () => jsJson(bm)).replace('__SC__', () => jsJson(scCode))
     .replace('__SHORTCUT_URL__', () => esc(shortcutUrl || '#'));
   write(`${dir}/index.html`, html);
+  // 自動採点のページ（正解表の読み取り + ラーンズの解答用紙）
+  let grade = read(`${dir}/grade.html`);
+  for (const k of ['__OMR__', '__KEYTPL__', '__KEY__']) if (!grade.includes(k)) throw new Error(`grade.html に ${k} がありません`);
+  grade = grade.replace('__OMR__', () => omr).replace('__KEYTPL__', () => read(`${dir}/keytpl.js`)).replace('__KEY__', () => read(`${dir}/key.js`));
+  write(`${dir}/grade.html`, grade);
   write(`${dir}/bookmarklet.txt`, bm + '\n');
   write(`${dir}/bookmarklet.js`, bmCode + '\n');
   write(`${dir}/shortcut.js`, scCode + '\n');
@@ -46,6 +51,7 @@ for (const t of manifest.tools) {
 <p>${esc(t.description)}</p>
 <div class="row">
 <a class="btn pri" href="${esc(t.page)}">ページを開く</a>
+${t.grade ? `<a class="btn" href="${esc(t.grade)}">自動採点</a>` : ''}
 ${t.shortcut ? `<a class="btn" href="${esc(t.shortcut)}">ショートカットを追加</a>` : ''}
 <button type="button" data-copy="${esc(t.id)}">ブックマークレットをコピー</button>
 <span class="msg" aria-live="polite"></span>

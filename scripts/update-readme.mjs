@@ -23,6 +23,11 @@ const NOTES = {
   'marksheet-reader/fill_core.js': 'フォームに答えを入れる共通部分',
   'marksheet-reader/bookmarklet.src.js': 'ブックマークレットの外側',
   'marksheet-reader/shortcut.src.js': 'ショートカット用コードの外側',
+  'marksheet-reader/grade.html': '自動採点ページのひな形',
+  'marksheet-reader/key.js': '正解表（正解・配点一覧）の読み取りと採点',
+  'marksheet-reader/keytpl.js': '正解表の数字のひな形（scripts/key-templates で作る）',
+  'scripts/key-templates': '正解表の数字のひな形を作るスクリプト',
+  'scripts/key-templates/render.py': '0〜9, a〜d を手元のフォントで描く',
 };
 const KIND = { page: 'ページ', bookmarklet: 'ブックマークレット' };
 

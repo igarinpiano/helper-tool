@@ -384,6 +384,76 @@ function kokugoFromOuter(img, o) {
   const { width: w, height: h } = img;
   return { ok: true, blocks: readCorners(gray(img), w, h, blocks, KGEO, KSYMS) };
 }
-const api = { analyze, analyzeCorners, findSquares: img => { const { width: w, height: h } = img, g = gray(img), I = integral(g, w, h); return squares(binarize(g, w, h, I, Math.round(Math.max(w, h) / 60), 0.62), w, h); }, KANA, SYMS, GEO, KGEO, KSYMS, analyzeKokugo, kokugoFromOuter, findTables, homography, gray, readBlock, decide, _internal: { integral, binarize, components } };
+
+// ---- ラーンズ sheet: 2 framed tables (number column + 12 bubbles: 1-9, 0, a, b), 25 rows each ----
+// Table coordinates: (0,0)=frame top-left (number column included), (1,1)=bottom-right.
+const LGEO = { u0: 0.187, u1: 0.970, v0: 0.0944, v1: 0.9797, cols: 12, rows: 25 };
+const LSYMS = '1234567890ab'.split('');
+const LSEP = 0.145; // vertical rule between the number column and the bubbles
+// How much a vertical rule shows up near u=at (0..1).
+function ruleScore(g, w, h, H, at) {
+  let best = 0;
+  for (let u = at - 0.03; u <= at + 0.03; u += 0.004) {
+    let hit = 0, n = 0;
+    for (let v = 0.12; v <= 0.96; v += 0.008) {
+      const p = H(u, v), l = H(u - 0.03, v), r = H(u + 0.03, v);
+      const px = q => g[Math.round(q[1]) * w + Math.round(q[0])];
+      const a = px(p), m = Math.min(px(l), px(r));
+      if (a === undefined || m === undefined) continue;
+      n++; if (a < m * 0.9) hit++;
+    }
+    if (n) best = Math.max(best, hit / n);
+  }
+  return best;
+}
+function findFrames(g, w, h, k) {
+  const S = Math.max(w, h), I = integral(g, w, h);
+  const b = dilate(binarize(g, w, h, I, Math.round(S / 80), k), w, h);
+  const { lab, comps } = components(b, w, h), cands = [];
+  for (const c of comps) {
+    if (Math.max(c.w, c.h) < S * 0.25 || Math.max(c.w, c.h) > S * 0.9) continue;
+    const ring = compCorners(lab, c.id, c, w);
+    const sides = [0, 1, 2, 3].map(i => dist(ring[i], ring[(i + 1) % 4]));
+    const a = (sides[0] + sides[2]) / 2, bb = (sides[1] + sides[3]) / 2, L = Math.max(a, bb), Sh = Math.min(a, bb);
+    if (L / Sh < 2.3 || L / Sh > 3.5) continue;
+    if (Math.abs(sides[0] - sides[2]) > 0.15 * Math.max(sides[0], sides[2]) || Math.abs(sides[1] - sides[3]) > 0.15 * Math.max(sides[1], sides[3])) continue;
+    // the frame must be mostly hollow in the image sense (a ruled table), not a filled blob
+    if (c.area > c.w * c.h * 0.6) continue;
+    const longFirst = a > bb;
+    const m1 = longFirst ? [(ring[1][0] + ring[2][0]) / 2, (ring[1][1] + ring[2][1]) / 2] : [(ring[0][0] + ring[1][0]) / 2, (ring[0][1] + ring[1][1]) / 2];
+    const m2 = longFirst ? [(ring[3][0] + ring[0][0]) / 2, (ring[3][1] + ring[0][1]) / 2] : [(ring[2][0] + ring[3][0]) / 2, (ring[2][1] + ring[3][1]) / 2];
+    cands.push({ ring, L, Sh, c: [(m1[0] + m2[0]) / 2, (m1[1] + m2[1]) / 2], ax: [(m1[0] - m2[0]) / L, (m1[1] - m2[1]) / L] });
+  }
+  // the pair most alike in size, side by side (about one table width apart)
+  let best = null;
+  for (let i = 0; i < cands.length; i++) for (let j = i + 1; j < cands.length; j++) {
+    const A = cands[i], B = cands[j], dL = Math.abs(A.L - B.L) / Math.max(A.L, B.L), dS = Math.abs(A.Sh - B.Sh) / Math.max(A.Sh, B.Sh);
+    const d = dist(A.c, B.c) / A.Sh;
+    if (dL > 0.12 || dS > 0.15 || d < 0.9 || d > 2.2) continue;
+    const s = dL + dS;
+    if (!best || s < best.s) best = { s, pair: [A, B] };
+  }
+  return { pair: best && best.pair, cands };
+}
+function analyzeLearns(img) {
+  const { width: w, height: h } = img, g = gray(img);
+  let f = findFrames(g, w, h, 0.85);
+  if (!f.pair) f = findFrames(g, w, h, 0.92);
+  if (!f.pair) return { ok: false, error: 'tables', found: f.cands.length };
+  const ax0 = f.pair[0].ax;
+  let bestFit = null;
+  for (const sgn of [1, -1]) {
+    const up = [ax0[0] * sgn, ax0[1] * sgn];
+    const blocks = f.pair.map(t => orderCorners(t.ring, up));
+    if (blocks.some(x => !x)) continue;
+    const fit = blocks.reduce((s, c) => s + ruleScore(g, w, h, homography(c.TL, c.TR, c.BL, c.BR), LSEP), 0) / 2;
+    if (!bestFit || fit > bestFit.fit) bestFit = { fit, up, blocks };
+  }
+  if (!bestFit) return { ok: false, error: 'order' };
+  const right = [-bestFit.up[1], bestFit.up[0]];
+  const blocks = bestFit.blocks.map(o => ({ o, d: centre([o.TL, o.TR, o.BL, o.BR])[0] * right[0] + centre([o.TL, o.TR, o.BL, o.BR])[1] * right[1] })).sort((a, b) => a.d - b.d).map(x => x.o);
+  return { ok: true, blocks: readCorners(g, w, h, blocks, LGEO, LSYMS), fit: bestFit.fit };
+}
+const api = { analyzeLearns, LGEO, LSYMS, analyze, analyzeCorners, findSquares: img => { const { width: w, height: h } = img, g = gray(img), I = integral(g, w, h); return squares(binarize(g, w, h, I, Math.round(Math.max(w, h) / 60), 0.62), w, h); }, KANA, SYMS, GEO, KGEO, KSYMS, analyzeKokugo, kokugoFromOuter, findTables, homography, gray, readBlock, decide, _internal: { integral, binarize, components } };
 if (typeof module !== 'undefined') module.exports = api; else root.OMR = api;
 })(this);

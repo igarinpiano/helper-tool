@@ -105,3 +105,65 @@ test('一覧ページに全部のツールが載り、コピーするコード�
   }
   assert.equal(codes['marksheet-reader'], built('marksheet-reader/bookmarklet.txt').trim());
 });
+
+// ---- 自動採点（正解表の読み取りと採点） ----
+function loadGrading() {
+  const ctx = {};
+  vm.createContext(ctx);
+  for (const f of ['omr.js', 'keytpl.js', 'key.js']) vm.runInContext(fs.readFileSync(path.join(root, 'marksheet-reader', f), 'utf8'), ctx);
+  return ctx;
+}
+
+test('採点: 大問ごとの小計と合計、2行で1つの配点、正解が0の行', () => {
+  const { KEYOCR } = loadGrading();
+  const key = [
+    { ans: '6', pts: 3, group: 1 }, { ans: '1', pts: 4, group: 1 },
+    { ans: '2', pts: 4, group: 2 }, { ans: '1', pts: 4, group: 2 }, { ans: '0', pts: 4, group: 2, link: true },
+  ];
+  const r = KEYOCR.gradeKey(key, ['6', '2', '2', '1', '0']);
+  assert.equal(r.max, 15); // 組の2行は配点1つ分
+  assert.equal(r.total, 3 + 4 + 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.groups)), { 1: { score: 3, max: 7 }, 2: { score: 8, max: 8 } });
+  // 組の片方だけ合っていても点はない
+  const r2 = KEYOCR.gradeKey(key, ['6', '1', '2', '1', '5']);
+  assert.equal(r2.total, 3 + 4 + 4);
+  assert.equal(r2.rows[3].ok, true);
+  assert.equal(r2.rows[3].unitOk, false);
+  // マークがない行は×
+  assert.equal(KEYOCR.gradeKey(key, []).total, 0);
+});
+
+test('採点: 読み取り結果から編集できる正解表を作る', () => {
+  const { KEYOCR } = loadGrading();
+  const res = { rows: [
+    { ans: '1', pts: 3, group: 1, ansConf: 0.5, ptsConf: 0.5 },
+    { ans: '1', pts: 4, group: 2, share: 1, ansConf: 0.5, ptsConf: 0.5 },
+    { ans: '0', pts: 4, group: 2, share: 1, ansConf: 0.01, ptsConf: 0.5 },
+    { ans: null, pts: NaN, group: 2, ansConf: 0, ptsConf: 0 },
+  ] };
+  const rows = KEYOCR.keyRowsFrom(res);
+  assert.deepEqual([...rows.map(r => r.link)], [false, false, true, false]);
+  assert.deepEqual([...rows.map(r => r.check)], [false, false, true, true]);
+  assert.equal(rows[3].ans, '');
+  assert.equal(rows[3].pts, '');
+});
+
+test('採点: 数字のひな形が全部そろっていて、ラーンズの用紙の読み取りが使える', () => {
+  const ctx = loadGrading();
+  const syms = new Set(ctx.KEY_TPL.tpl.map(t => t[0]));
+  assert.equal([...syms].sort().join(''), '0123456789abcd');
+  for (const t of ctx.KEY_TPL.tpl) assert.equal(t[2].length, ctx.KEY_TPL.nw * ctx.KEY_TPL.nh);
+  assert.equal(typeof ctx.OMR.analyzeLearns, 'function');
+  assert.equal(ctx.OMR.LSYMS.join(''), '1234567890ab');
+  // 何も写っていない画像では、見つからなかったと返す（例外にしない）
+  const blank = { width: 200, height: 150, data: new Uint8ClampedArray(200 * 150 * 4).fill(255) };
+  assert.equal(ctx.KEYOCR.readKey(blank).ok, false);
+  assert.equal(ctx.OMR.analyzeLearns(blank).ok, false);
+});
+
+test('自動採点のページに読み取りのコードが入り、一覧ページからリンクされる', () => {
+  const html = built('marksheet-reader/grade.html');
+  assert.ok(!/__(OMR|KEYTPL|KEY)__/.test(html));
+  assert.ok(html.includes('analyzeLearns') && html.includes('readKey') && html.includes('KEY_TPL'));
+  assert.ok(built('index.html').includes('href="marksheet-reader/grade.html"'));
+});
