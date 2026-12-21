@@ -110,7 +110,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 <li>ショートカットの「Receive（入力を受け取る）」の種類に「Safari web pages（Safari Webページ）」が入っているか確かめます。</li>
 <li>「Run JavaScript on Web Page」の中身を全部消して、下の「ショートカット用コードをコピー」で貼り付けます。</li>
 <li>コードの1行目にある <code>★ここをClipboardに置き換え★</code> の部分（★も含めて）を消し、その位置にキーボードの上の変数バーから「Clipboard（クリップボード）」を入れます。<code>String.raw`</code> と <code>`;</code> の間に入ればOKです。</li>
-<li>その下に「Open URLs（URLを開く）」を足し、入力を「JavaScript Result」にします。</li>
+<li>その下に「If（もしも）」を足し、条件を「JavaScript Result」が「has any value（任意の値がある）」にします。その中（Otherwise／その他の場合 の上）に「Open URLs（URLを開く）」を入れ、入力を「JavaScript Result」にします。選択肢の文が長いフォームでは、コードがページで直接選ぶのでURLを返しません。このIfがないと、最後に「No URL Specified」の通知が出ます（入力はできています）。</li>
 </ol>
 <div class="row"><button id="copySc" type="button">ショートカット用コードをコピー</button><span class="status" id="scMsg"></span></div>
 <textarea id="sc" rows="4" readonly aria-label="ショートカット用のコード" style="margin-top:10px"></textarea>
