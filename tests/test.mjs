@@ -196,3 +196,24 @@ test('採点: 順不同（※）の行は、合っている答え1つごとに�
   // 同じ答えを2回塗っても1回分
   assert.equal(KEYOCR.gradeKey(key, ['3', '3', null, null, null]).total, 3);
 });
+
+test('国語: 選択肢の文が長くURLが長すぎるときは、ページの選択肢を直接選ぶ', () => {
+  const long = j => `${'①②③④⑤⑥'[j]} ` + 'とても長い選択肢の本文です。'.repeat(12);
+  const opts = n => Array.from({ length: n }, (_, j) => [long(j), null, null, null, 0]);
+  const items = [];
+  for (let k = 1; k <= 9; k++) items.push([7000 + k, `問${k}`, `解答番号${k}`, 2, [[8000000 + k, opts(5), 0]]]);
+  items.push([7010, '問10 二つ選べ', '解答番号10・11', 7, [[8000010, opts(6).map(c => [c[0]]), 0, ['解答番号10']], [8000011, opts(6).map(c => [c[0]]), 0, ['解答番号11']]]]);
+  // ページの選択肢（Googleフォームの形をまねた最小限のもの）
+  const clicked = [];
+  const radio = (v, al) => ({ getAttribute: k => (k === 'data-value' ? v : k === 'aria-label' ? al : k === 'aria-checked' ? 'false' : null), click() { clicked.push(v.slice(0, 1)); } });
+  const group = n => ({ querySelectorAll: q => (q === '[role=radio]' ? Array.from({ length: n }, (_, j) => radio(long(j), long(j))) : []) });
+  const itemEl = (params, groups) => ({ getAttribute: () => params, querySelector: () => null, querySelectorAll: q => (q === '[role=radiogroup]' ? groups : []) });
+  const els = items.map(q => itemEl(JSON.stringify([q[0], q[1], null, q[3], q[4].map(r => [r[0], null])]), q[3] === 7 ? [group(6), group(6)] : [group(5)]));
+  const code = built('marksheet-reader/shortcut.js').replace('★ここをClipboardに置き換え★', 'OMRK 13245123435');
+  const doc = { querySelectorAll: q => (q === '[data-params]' ? els : []), createElement: () => ({ setAttribute() {}, set textContent(t) { this.t = t; } }), body: { appendChild(d) { doc.banner = d.t; } } };
+  let result = 'unset';
+  new Function('window', 'document', 'location', 'completion', code)({ FB_PUBLIC_LOAD_DATA_: [null, [null, items]] }, doc, location, r => { result = r; });
+  assert.equal(result, '', doc.banner);
+  assert.equal(clicked.join(''), '①③②④⑤①②③④③⑤', doc.banner);
+  assert.match(doc.banner, /11個の解答欄を選びました/);
+});
