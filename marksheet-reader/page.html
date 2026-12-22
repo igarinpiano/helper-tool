@@ -96,6 +96,17 @@ input.flag{border:2px solid var(--warn)!important;background:light-dark(#fff4e5,
 .tabs a{min-height:44px;padding:9px 16px;font-weight:700;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
 .tabs a[aria-current=page]{background:var(--ink);color:var(--panel)}
 .tabs a:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.reshead{margin:16px 0 6px;font-size:16px}
+.resgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px}
+.resgrid button{min-height:46px;padding:2px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;font-size:13px}
+.resgrid button b{font-size:18px}
+.resgrid button.ok{border-color:var(--ok);color:var(--ok)}
+.resgrid button.ng{border:2px solid var(--acc);color:var(--acc);background:light-dark(#fdecea,#3a1d18)}
+.resgrid button.half{border:2px solid var(--warn);color:var(--warn)}
+.resgrid button.none{color:var(--mute)}
+td .rb{min-height:36px;min-width:36px;padding:0 8px;font-size:16px}
+tr.hl td{background:light-dark(#fff4e5,#2e2214)}
+tr.ngrow td.no{color:var(--acc)}
 </style>
 </head>
 <body>
@@ -229,11 +240,17 @@ input.flag{border:2px solid var(--warn)!important;background:light-dark(#fff4e5,
 <div class="card">
 <div class="big" id="total">－<small></small></div>
 <div class="sub" id="subs"></div>
+<div id="resWrap" hidden>
+<h3 class="reshead">問題ごとの正誤</h3>
+<div class="resgrid" id="resGrid"></div>
+<p class="note" id="resWrong"></p>
+</div>
+<div class="row" style="margin-top:12px"><button type="button" id="undo" hidden>行の追加・削除を元に戻す</button><span class="status" id="rowSt"></span></div>
 <div class="tblwrap"><table>
-<thead><tr><th>番号</th><th>大問</th><th>正解</th><th>配点</th><th>上と<br>組</th><th>順不同</th><th>マーク</th><th>判定</th></tr></thead>
+<thead><tr><th>番号</th><th>判定</th><th>マーク</th><th>正解</th><th>配点</th><th>大問</th><th>上と<br>組</th><th>順不同</th><th>行</th></tr></thead>
 <tbody id="tb"></tbody>
 </table></div>
-<p class="legend">オレンジ枠は、読み取りが怪しいところ（正解表）か、マークが薄い・2つ以上あるところ（解答用紙）です。「上と組」に印をつけた行は、上の行と全部合って配点がもらえます（配点は組の最初の行のもの）。「順不同」に印をつけた行は、上の行と答えの順序を問いません（合っている答え1つごとに配点がもらえます）。どのマスも直すとすぐ採点し直します。</p>
+<p class="legend">正誤のマスをタップすると、表のその行に移ります。読み取りで正解表の行が抜けて番号がずれたときは、抜けた番号の1つ上の行の「＋」で空の行を足し、正解と配点を入れてください（余分な行は「×」で消せます）。オレンジ枠は、読み取りが怪しいところ（正解表）か、マークが薄い・2つ以上あるところ（解答用紙）です。「上と組」に印をつけた行は、上の行と全部合って配点がもらえます（配点は組の最初の行のもの）。「順不同」に印をつけた行は、上の行と答えの順序を問いません（合っている答え1つごとに配点がもらえます）。どのマスも直すとすぐ採点し直します。</p>
 </div>
 </section>
 
@@ -563,7 +580,7 @@ async function readTmplPage(im, t, p, onStep) {
   }
   return best;
 }
-function drawTmplPage(cv, shot, r, taps, extra) {
+function drawTmplPage(cv, shot, r, taps, extra, sheetPage) {
   cv.hidden = false; cv.width = shot.canvas.width; cv.height = shot.canvas.height;
   const x = cv.getContext('2d'); x.drawImage(shot.canvas, 0, 0);
   const lw = Math.max(2, cv.width / 600);
@@ -575,11 +592,15 @@ function drawTmplPage(cv, shot, r, taps, extra) {
     x.beginPath(); x.moveTo(...q[0]); q.slice(1).forEach(p => x.lineTo(...p)); x.closePath(); x.stroke();
     x.fillStyle = '#2f6fd6'; x.font = `bold ${Math.round(cv.width / 40)}px system-ui,sans-serif`; x.textBaseline = 'bottom';
     x.fillText(b.label, q[0][0], q[0][1] - 4);
-    b.answers.forEach(a => {
-      if (!a.value && !a.flag) return;
+    const L = curTmpl() ? Array.from(curTmpl().labels || '') : [];
+    b.answers.forEach((a, ri) => {
+      // 解答用紙の面なら、正解は緑・不正解は赤（×つき）で描く
+      const res = sheetPage !== undefined ? resultAtLabel(b.label + (L[ri] || String(ri + 1))) : '';
+      if (!a.value && !a.flag && res !== 'ng') return;
       const idx = a.all && a.all.length > 1 ? a.dk.map((d, i) => i).filter(i => a.dk[i] >= 0.18 && a.dk[i] >= a.dk[a.best] * 0.6) : [a.best];
-      x.strokeStyle = a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * 1.3;
-      idx.forEach(i => { const [px, py] = a.pos[i]; x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke(); });
+      x.strokeStyle = res === 'ng' ? '#e0241b' : res === 'half' ? '#f08a00' : a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * (res === 'ng' ? 2 : 1.3);
+      if (a.value || a.flag) idx.forEach(i => { const [px, py] = a.pos[i]; x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke(); });
+      if (res === 'ng') { const [px, py] = a.pos[a.value || a.flag ? a.best : 0], r0 = b.pitch * 0.3, cx = a.value || a.flag ? px : px - b.pitch * 1.1; x.beginPath(); x.moveTo(cx - r0, py - r0); x.lineTo(cx + r0, py + r0); x.moveTo(cx + r0, py - r0); x.lineTo(cx - r0, py + r0); x.stroke(); }
     });
     if (extra) extra(x, b, lw);
   });
@@ -594,7 +615,7 @@ function pageSlots(box, t, kindName, store, onRead) {
 <canvas data-cv="${p}" hidden></canvas>
 <div class="status" data-st="${p}"></div></div>`).join('');
   const st = (p, text, bad) => { const e = box.querySelector(`[data-st="${p}"]`); e.textContent = text; e.classList.toggle('bad', !!bad); };
-  const redraw = p => { const s = store[p]; if (s && s.shot) drawTmplPage(box.querySelector(`[data-cv="${p}"]`), s.shot, s.r, s.taps, s.extra); };
+  const redraw = p => { const s = store[p]; if (s && s.shot) drawTmplPage(box.querySelector(`[data-cv="${p}"]`), s.shot, s.r, s.taps, s.extra, kindName === '解答' ? p : undefined); };
   t.pages.forEach((_, p) => { if (store[p]) { box.querySelector(`.manT[data-p="${p}"]`).hidden = false; redraw(p); if (store[p].msg) st(p, ...store[p].msg); } });
   box.onchange = async e => {
     const inp = e.target; if (inp.type !== 'file') return;
@@ -800,14 +821,17 @@ function drawSheet() {
   cv.hidden = false; cv.width = canvas.width; cv.height = canvas.height;
   const x = cv.getContext('2d'); x.drawImage(canvas, 0, 0);
   const lw = Math.max(2, cv.width / 500);
+  let idx = 0;
   r.blocks.forEach(b => {
     const c = b.corners; x.strokeStyle = '#c8371e'; x.lineWidth = lw;
     x.beginPath(); x.moveTo(...c.TL); x.lineTo(...c.TR); x.lineTo(...c.BR); x.lineTo(...c.BL); x.closePath(); x.stroke();
     b.answers.forEach(a => {
-      if (!a.value && !a.flag) return;
-      const [px, py] = a.pos[a.best];
-      x.strokeStyle = a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * 1.3;
-      x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke();
+      const i = idx++, res = resultAtMark(i);
+      if (!a.value && !a.flag && res !== 'ng') return;
+      const [px, py] = a.value || a.flag ? a.pos[a.best] : a.pos[0];
+      x.strokeStyle = res === 'ng' ? '#e0241b' : res === 'half' ? '#f08a00' : a.flag ? '#f08a00' : '#1fbf6a'; x.lineWidth = lw * (res === 'ng' ? 2 : 1.3);
+      if (a.value || a.flag) { x.beginPath(); x.arc(px, py, b.pitch * 0.45, 0, 7); x.stroke(); }
+      if (res === 'ng') { const r0 = b.pitch * 0.35, cx = a.value || a.flag ? px + b.pitch * 0.6 : px - b.pitch * 0.8; x.beginPath(); x.moveTo(cx - r0, py - r0); x.lineTo(cx + r0, py + r0); x.moveTo(cx + r0, py - r0); x.lineTo(cx - r0, py + r0); x.stroke(); }
     });
   });
 }
@@ -831,28 +855,80 @@ function syncMarks() {
 }
 
 // ---- 採点の表 ----
+let lastGrade = null;
 function render() {
   const n = Math.max(key.length, 0);
   const tb = $('tb');
-  if (!n) { tb.innerHTML = `<tr><td colspan="8" class="note">正解表を読み取るか、保存した正解表を読み込むと、ここで採点します。</td></tr>`; $('total').innerHTML = '－<small></small>'; $('subs').innerHTML = ''; return; }
+  if (!n) { tb.innerHTML = `<tr><td colspan="9" class="note">正解表を読み取るか、保存した正解表を読み込むと、ここで採点します。</td></tr>`; $('total').innerHTML = '－<small></small>'; $('subs').innerHTML = ''; $('resWrap').hidden = true; lastGrade = null; redrawSheets(); return; }
   const mv = key.map((_, i) => marks[i] ? marks[i].value : null);
-  const g = KEYOCR.gradeKey(key, mv);
+  const g = KEYOCR.gradeKey(key, mv), tmpl = !!curTmpl();
+  const judge = i => { if (i >= key.length) return ''; const res = g.rows[i] || {}; return !marks.length ? '' : res.ok ? (res.unitOk ? 'ok' : 'half') : 'ng'; };
+  const SIGN = { ok: '○', half: '△', ng: '×', '': '' };
   tb.innerHTML = key.map((k, i) => {
-    const m = marks[i] || {}, res = g.rows[i] || {}, gstart = i > 0 && key[i - 1].group !== k.group, no = k.label || String(i + 1);
-    const mark = res.ok ? (res.unitOk ? '<span class="res ok">○</span>' : '<span class="res half" title="組のほかの行が違います">△</span>') : (marks.length ? '<span class="res ng">×</span>' : '');
-    return `<tr class="${gstart ? 'gstart' : ''}${k.link || k.free ? '' : ' ustart'}">
+    const m = marks[i] || {}, gstart = i > 0 && key[i - 1].group !== k.group, no = k.label || String(i + 1), j = judge(i);
+    const mark = j ? `<span class="res ${j}"${j === 'half' ? ' title="組のほかの行が違います"' : ''}>${SIGN[j]}</span>` : '';
+    return `<tr id="kr${i}" class="${gstart ? 'gstart' : ''}${j === 'ng' ? ' ngrow' : ''}">
 <td class="no">${esc(no)}</td>
-<td><input type="number" class="w2" data-i="${i}" data-f="group" value="${esc(k.group)}" min="1" aria-label="${esc(no)}の大問"></td>
+<td>${mark}</td>
+<td><input data-i="${i}" data-f="mark" value="${esc(m.value || '')}" maxlength="3" autocapitalize="off" class="${m.flag ? 'flag' : ''}" aria-label="${esc(no)}のマーク${m.flag ? ' ' + FLAG[m.flag] : ''}" title="${m.flag ? FLAG[m.flag] : ''}"></td>
 <td class="${k.check ? 'check' : ''}"><input data-i="${i}" data-f="ans" value="${esc(k.ans)}" maxlength="3" autocapitalize="off" aria-label="${esc(no)}の正解"></td>
 <td class="${k.check ? 'check' : ''}"><input type="number" class="w2" data-i="${i}" data-f="pts" value="${k.link ? '' : esc(k.pts)}" ${k.link ? 'disabled placeholder="組"' : ''} min="0" aria-label="${esc(no)}の配点"></td>
+<td><input type="number" class="w2" data-i="${i}" data-f="group" value="${esc(k.group)}" min="1" aria-label="${esc(no)}の大問"></td>
 <td><input type="checkbox" class="chk" data-i="${i}" data-f="link" ${k.link ? 'checked' : ''} ${i === 0 ? 'disabled' : ''} aria-label="${esc(no)}を上の行と組にする"></td>
 <td><input type="checkbox" class="chk" data-i="${i}" data-f="free" ${k.free ? 'checked' : ''} ${i === 0 ? 'disabled' : ''} aria-label="${esc(no)}と上の行の答えは順序を問わない"></td>
-<td><input data-i="${i}" data-f="mark" value="${esc(m.value || '')}" maxlength="3" autocapitalize="off" class="${m.flag ? 'flag' : ''}" aria-label="${esc(no)}のマーク${m.flag ? ' ' + FLAG[m.flag] : ''}" title="${m.flag ? FLAG[m.flag] : ''}"></td>
-<td>${mark}</td></tr>`;
+<td>${tmpl ? '' : `<button type="button" class="rb" data-add="${i}" aria-label="${esc(no)}の下に空の行を足す" title="下に空の行を足す">＋</button>`}<button type="button" class="rb" data-delrow="${i}" aria-label="${esc(no)}の行を消す" title="この行を消す">×</button></td></tr>`;
   }).join('');
   $('total').innerHTML = marks.length ? `${g.total}<small> / ${g.max}点</small>` : `－<small> / ${g.max}点</small>`;
   $('subs').innerHTML = Object.entries(g.groups).map(([k, v]) => `<div><span>第${esc(k)}問</span><strong>${marks.length ? v.score : '－'}</strong> / ${v.max}</div>`).join('');
+  // 問題ごとの正誤（組・順不同は行ごと）
+  $('resWrap').hidden = !marks.length;
+  if (marks.length) {
+    $('resGrid').innerHTML = key.map((k, i) => { const j = judge(i) || 'none', no = k.label || String(i + 1); return `<button type="button" class="${j}" data-go="${i}" aria-label="${esc(no)} ${{ ok: '正解', half: '組のほかが違う', ng: '不正解', none: '' }[j]}"><span>${esc(no)}</span><b>${SIGN[j === 'none' ? '' : j] || '－'}</b></button>`; }).join('');
+    const wrong = key.map((k, i) => judge(i) === 'ng' ? (k.label || String(i + 1)) : null).filter(Boolean);
+    $('resWrong').textContent = wrong.length ? `違った問題（${wrong.length}問）: ${wrong.join('、')}` : '全問正解です。';
+  }
+  lastGrade = { g, judge };
+  redrawSheets();
 }
+// 写真の上のマークを、正解は緑・不正解は赤で描き直す
+function redrawSheets() {
+  if (sheetShot && !curTmpl()) drawSheet();
+  const t = curTmpl();
+  if (t) sheetPages.forEach((sp, p) => { if (sp && sp.shot) { const cv = document.querySelector(`#sheetTmpl [data-cv="${p}"]`); if (cv) drawTmplPage(cv, sp.shot, sp.r, sp.taps, sp.extra, p); } });
+}
+function resultAtMark(i) { return lastGrade ? lastGrade.judge(i) : ''; }
+function resultAtLabel(label) { const i = key.findIndex(k => k.label === label); return i >= 0 ? resultAtMark(i) : ''; }
+$('resGrid').addEventListener('click', e => {
+  const b = e.target.closest('button[data-go]'); if (!b) return;
+  const tr = $('kr' + b.dataset.go); if (!tr) return;
+  document.querySelectorAll('#tb tr.hl').forEach(x => x.classList.remove('hl'));
+  tr.classList.add('hl'); tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const inp = tr.querySelector('input[data-f="mark"]'); if (inp) inp.focus({ preventScroll: true });
+});
+// 行を足す・消す（読み取りで抜けた・余分な行を直す）。1回ぶん元に戻せる。
+let undoKey = null;
+$('tb').addEventListener('click', e => {
+  const add = e.target.closest('button[data-add]'), del = e.target.closest('button[data-delrow]');
+  if (!add && !del) return;
+  undoKey = key.map(r => ({ ...r }));
+  if (add) {
+    const i = +add.dataset.add, k = key[i];
+    key.splice(i + 1, 0, { ans: '', pts: '', group: k.group, link: false, free: false, check: true });
+    status('rowSt', `${i + 2}番に空の行を足しました。正解と配点を入れてください。後ろの番号は1つずつ下がりました。`);
+  } else {
+    const i = +del.dataset.delrow, no = key[i].label || String(i + 1);
+    key.splice(i, 1);
+    if (key[i] && i === 0) { key[i].link = false; key[i].free = false; }
+    status('rowSt', `${no}の行を消しました。後ろの番号は1つずつ上がりました。`);
+  }
+  $('undo').hidden = false;
+  syncMarks(); saveCurrent(); render();
+});
+$('undo').addEventListener('click', () => {
+  if (!undoKey) return;
+  key = undoKey; undoKey = null; $('undo').hidden = true; status('rowSt', '元に戻しました。');
+  syncMarks(); saveCurrent(); render();
+});
 $('tb').addEventListener('change', e => {
   const t = e.target, i = +t.dataset.i, f = t.dataset.f; if (!f) return;
   if (f === 'mark') {
