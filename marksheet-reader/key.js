@@ -385,8 +385,19 @@ function readCircleKey(img) {
   };
   const rows = [], warnings = [];
   let agree = 0;
-  const geo = blocks.map(bl => {
-    bl.sort((a, b) => a.cy - b.cy);
+  // 表の外の赤い丸（下に重なった別の紙の印刷など）を外す: 1つの列の中で、丸の並びから大きく離れたものは捨てる
+  for (const bl of blocks) bl.sort((a, b) => a.cy - b.cy);
+  const blocks2 = blocks.map(bl => {
+    const pitch = rowPitch(bl.map(c => c.cy)) || mh * 2, parts = [[bl[0]]];
+    for (let i = 1; i < bl.length; i++) { if (bl[i].cy - bl[i - 1].cy > pitch * 2.6) parts.push([]); parts[parts.length - 1].push(bl[i]); }
+    parts.sort((a, b) => b.length - a.length);
+    return parts[0];
+  });
+  // ほかの列の表の高さから外れた列（1つ2つだけの丸）も捨てる
+  const tall = blocks2.filter(b => b.length >= 3);
+  const yTop = tall.length ? Math.min(...tall.map(b => b[0].cy)) : -1e9, yBot = tall.length ? Math.max(...tall.map(b => b[b.length - 1].cy)) : 1e9;
+  const blocksOk = blocks2.filter(b => b.length >= 3 || (b[0].cy > yTop - mh * 2 && b[b.length - 1].cy < yBot + mh * 2));
+  const geo = blocksOk.map(bl => {
     const pitch = rowPitch(bl.map(c => c.cy)) || mh * 2;
     const items = bl.map(c => ({ c, r: inner(c) }));
     return { bl, pitch, items };
@@ -404,7 +415,16 @@ function readCircleKey(img) {
     if (sc > bestSc) { bestSc = sc; sGlobal = sv; tGlobal = t; }
   }
   // rows per block: same for every block but the last
-  const idxOf = (g, c) => Math.round((c.cy - g.bl[0].cy) / g.pitch);
+  // 写真が傾いていると、同じ行でも右の列ほど上下にずれるので、列の傾きで直してから行の番号を決める
+  const yc = (g, c) => c.cy + tGlobal * (c.cx - g.bl[0].cx);
+  // 上から順に、前の丸との間が何行ぶんかで番号をつける（行の間隔の誤差がたまらないように）。1つの行に丸は1つ。
+  for (const g of geo) {
+    const srt = [...g.bl].sort((a, b) => yc(g, a) - yc(g, b)), ds = srt.slice(1).map((c, i) => yc(g, c) - yc(g, srt[i]));
+    const base = ds.filter(d => d > g.pitch * 0.6).sort((a, b) => a - b);
+    const p = base.length ? median(base.filter(d => d < base[0] * 1.5)) : g.pitch;
+    g.idx = new Map(); let k = 0; srt.forEach((c, i) => { if (i) k += Math.max(1, Math.round(ds[i - 1] / p)); g.idx.set(c, k); });
+  }
+  const idxOf = (g, c) => g.idx.get(c);
   const R = Math.max(1, ...geo.slice(0, -1).map(g => idxOf(g, g.bl[g.bl.length - 1]) + 1));
   geo.forEach((g, bi) => {
     // where choice 1 sits: the offset most of the digits read inside the circles agree with
@@ -464,12 +484,46 @@ function readCircleKey(img) {
       rows.push({ block: bi, idx: idxOf(g, o.c), no: bi * R + idxOf(g, o.c) + 1, ans, ansConf: conf < 0.2 ? 0 : conf, star,
         y: o.c.cy, cx: o.c.cx, t, x6: fit.a + fit.s * 5 + t * (o.c.cy - ym), s: fit.s, pitch: g.pitch, circle: { x0: o.c.x0, y0: o.c.y0, x1: o.c.x1, y1: o.c.y1 } });
     }
+    // 丸が見つからなかった行（薄い・消えている）も、番号がずれないように行として入れる。
+    // その行の6つの列の位置で、ほかよりはっきり赤いところがあれば、それを正解の候補にする（確かめる印つき）。
+    const have = new Set(g.items.map(o => idxOf(g, o.c)));
+    const last = bi < geo.length - 1 ? R - 1 : Math.max(...have);
+    // 行の高さ: 丸の位置から y = y0 + p*idx を当てはめる
+    const ids = g.items.map(o => idxOf(g, o.c)), ysA = g.items.map(o => yc(g, o.c));
+    const mi = ids.reduce((a, b) => a + b, 0) / ids.length, myy = ysA.reduce((a, b) => a + b, 0) / ysA.length;
+    let sxy = 0, sxx = 0; ids.forEach((k, i) => { sxy += (k - mi) * (ysA[i] - myy); sxx += (k - mi) * (k - mi); });
+    const pY = sxx ? sxy / sxx : g.pitch, yAt = k => myy + pY * (k - mi);
+    for (let k = 0; k <= last; k++) {
+      if (have.has(k)) continue;
+      // 1の列あたりの高さで列の位置を出し、その列の高さを傾きで直す
+      const y1 = yAt(k) - tGlobal * (fit.a - g.bl[0].cx), x1 = fit.a + t * (y1 - ym);
+      const y = yAt(k) - tGlobal * (x1 + fit.s * 2.5 - g.bl[0].cx);
+      const xs = k2 => fit.a + fit.s * (k2 - 1) + t * (y - ym);
+      if (y < 0 || y >= h) continue;
+      const rad = Math.max(2, mw * 0.4), score = [];
+      for (let k2 = 1; k2 <= 6; k2++) {
+        const cx = xs(k2); let tot = 0, n = 0;
+        for (let yy = Math.round(y - rad); yy <= y + rad; yy++) for (let xx = Math.round(cx - rad); xx <= cx + rad; xx++) {
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const q = (yy * w + xx) * 4; tot += img.data[q] - Math.max(img.data[q + 1], img.data[q + 2]); n++;
+        }
+        score.push(n ? tot / n : 0);
+      }
+      const order = score.map((v, i) => i).sort((a, b) => score[b] - score[a]);
+      const top = score[order[0]], second = score[order[1]], med = [...score].sort((a, b) => a - b)[3];
+      const ans = top - med > 4 && top - second > (top - med) * 0.4 ? String(order[0] + 1) : '';
+      const cx = xs(ans ? +ans : 1);
+      rows.push({ block: bi, idx: k, no: bi * R + k + 1, ans, ansConf: 0, star: false, filled: true,
+        y, cx, t, x6: xs(6), s: fit.s, pitch: g.pitch, circle: { x0: cx - mw / 2, y0: y - mh / 2, x1: cx + mw / 2, y1: y + mh / 2 } });
+    }
   });
   rows.sort((a, b) => a.no - b.no);
   // 配点: black digits right of the choice columns, on the row's line
   const glyphs = bc.comps.filter(c => c.h > mh * 0.3 && c.h < mh * 1.2 && c.w < mw * 1.2);
   for (const r of rows) {
-    const near = glyphs.filter(c => Math.abs(c.cy - r.y) < r.pitch * 0.35 && c.cx > r.x6 + r.s * 0.6 && c.cx < r.x6 + r.s * 2.3);
+    let near = glyphs.filter(c => Math.abs(c.cy - r.y) < r.pitch * 0.35 && c.cx > r.x6 + r.s * 0.6 && c.cx < r.x6 + r.s * 2.3);
+    // 列の位置が少しずれて見つからないときは、少し広く探す（配点の欄より右の小計の数字までは行かない）
+    if (!near.length) near = glyphs.filter(c => Math.abs(c.cy - r.y) < r.pitch * 0.4 && c.cx > r.x6 + r.s * 0.4 && c.cx < r.x6 + r.s * 2.8);
     if (!near.length) { r.pts = NaN; r.ptsConf = 0; continue; }
     // one number: the glyphs close to the expected spot, read left to right
     const tgt = r.x6 + r.s * 1.3; near.sort((a, b) => Math.abs(a.cx - tgt) - Math.abs(b.cx - tgt));
@@ -515,11 +569,12 @@ function readCircleKey(img) {
   // numbers must run 1, 2, 3, … without holes
   rows.forEach((r, i) => { if (r.no !== i + 1) warnings.push(`${i + 1}番あたりで番号がずれているかもしれません`); });
   for (const r of rows) {
+    if (r.filled) { warnings.push(r.ans ? `${r.no}番は丸が薄く、${r.ans}と読みました。確かめてください` : `${r.no}番の正解の丸が見つかりませんでした。正解を入れてください`); continue; }
     if (!r.ansConf) warnings.push(`${r.no}番の正解は、丸の位置がはっきりしません。確かめてください`);
     if (!Number.isFinite(r.pts)) warnings.push(`${r.no}番の配点が読めませんでした`);
   }
   const out = rows.map(r => ({ no: r.no, col: r.block, y: r.y, box: null, ans: r.ans, ansConf: r.ansConf, pts: r.pts, ptsConf: r.ptsConf || 0,
-    group: r.group, free: r.free, ansBoxes: [r.circle], ptsBoxes: r.ptsBoxes || [] }));
+    group: r.group, free: r.free, filled: !!r.filled, ansBoxes: [r.circle], ptsBoxes: r.ptsBoxes || [] }));
   return { ok: true, method: 'circle', rows: out, warnings: [...new Set(warnings)].slice(0, 8), numOk: agree };
 }
 

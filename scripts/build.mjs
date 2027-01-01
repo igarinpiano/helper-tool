@@ -24,16 +24,16 @@ function buildMarksheet(shortcutUrl) {
   const bmCode = read(`${dir}/bookmarklet.src.js`).replace('__CORE__', () => core).trim();
   const scCode = read(`${dir}/shortcut.src.js`).replace('__CORE__', () => core).trim();
   const bm = 'javascript:' + encodeURIComponent(bmCode);
+  // 読み取り・フォーム入力・採点・型を1つのページにまとめる
   let html = read(`${dir}/page.html`);
-  for (const k of ['__OMR__', '__BM__', '__SC__', '__SHORTCUT_URL__']) if (!html.includes(k)) throw new Error(`page.html に ${k} がありません`);
-  html = html.replace('__OMR__', () => omr).replace('__BM__', () => jsJson(bm)).replace('__SC__', () => jsJson(scCode))
+  for (const k of ['__OMR__', '__KEYTPL__', '__KEY__', '__TMPL__', '__BM__', '__SC__', '__SHORTCUT_URL__']) if (!html.includes(k)) throw new Error(`page.html に ${k} がありません`);
+  html = html.replace('__OMR__', () => omr).replace('__KEYTPL__', () => read(`${dir}/keytpl.js`)).replace('__KEY__', () => read(`${dir}/key.js`))
+    .replace('__TMPL__', () => read(`${dir}/tmpl.js`))
+    .replace('__BM__', () => jsJson(bm)).replace('__SC__', () => jsJson(scCode))
     .replace('__SHORTCUT_URL__', () => esc(shortcutUrl || '#'));
   write(`${dir}/index.html`, html);
-  // 自動採点のページ（正解表の読み取り + ラーンズの解答用紙）
-  let grade = read(`${dir}/grade.html`);
-  for (const k of ['__OMR__', '__KEYTPL__', '__KEY__']) if (!grade.includes(k)) throw new Error(`grade.html に ${k} がありません`);
-  grade = grade.replace('__OMR__', () => omr).replace('__KEYTPL__', () => read(`${dir}/keytpl.js`)).replace('__KEY__', () => read(`${dir}/key.js`));
-  write(`${dir}/grade.html`, grade);
+  // 前の「自動採点」のページ（grade.html）は、まとめたページの採点のタブへ移る
+  write(`${dir}/grade.html`, read(`${dir}/grade.html`));
   write(`${dir}/bookmarklet.txt`, bm + '\n');
   write(`${dir}/bookmarklet.js`, bmCode + '\n');
   write(`${dir}/shortcut.js`, scCode + '\n');
